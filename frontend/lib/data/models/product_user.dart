@@ -158,25 +158,30 @@ class Category {
 class Seller {
   final String id;
   final String username;
-  final String email;
-  final String? phone;
+  final String? shopName;
+  final String? avatar;
+  final String? email; // ✅ THÊM EMAIL
 
   Seller({
     required this.id,
     required this.username,
-    required this.email,
-    this.phone,
+    this.shopName,
+    this.avatar,
+    this.email, // ✅
   });
 
   factory Seller.fromJson(Map<String, dynamic> json) {
     return Seller(
-      id: json['_id'] ?? '',
+      id: json['_id']?.toString() ?? json['id']?.toString() ?? '',
       username: json['username'] ?? 'Shop',
-      email: json['email'] ?? '',
-      phone: json['phone'],
+      shopName: json['shopName'],
+      avatar: json['avatar'],
+      email: json['email'], // ✅ PARSE EMAIL
     );
   }
 }
+
+
 
 class NutritionInfo {
   final String? calories;

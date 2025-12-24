@@ -8,6 +8,16 @@ const userSchema = new mongoose.Schema({
   password: { type: String, required: true },
   license: String,  // License No. cho seller/shipper
   role: { type: String, enum: ['buyer', 'seller', 'shipper'], default: 'buyer' },
+  fullName: { type: String, trim: true },                // tên thật của chủ shop
+  taxCode: { type: String, unique: true, sparse: true }, // mã số thuế
+  businessLicense: { type: String },                     // giấy phép kinh doanh
+  ownerDocuments: [{                                     // giấy tờ cá nhân
+    type: { type: String, enum: ['id_card', 'other'] },
+    name: String,
+    url: String,
+    publicId: String,
+    uploadedAt: Date
+  }],
   devices: [{ deviceId: String, lastActive: Date, token: String }],
   isVerified: { type: Boolean, default: false },
   otp: String,

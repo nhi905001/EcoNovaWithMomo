@@ -1,7 +1,10 @@
 // lib/presentation/screens/user/product_detail_screen.dart
 import 'package:flutter/material.dart';
+
 import '../../../../data/models/product_user.dart';
 import '../../../../services/product_service.dart';
+import '../../../../services/api_service.dart';
+
 import '../../widgets/user/component/product_detail_header.dart';
 import '../../widgets/user/productdetail/product_image_carousel.dart';
 import '../../widgets/user/component/product_info_card.dart';
@@ -11,10 +14,10 @@ import '../../widgets/user/productdetail/seller_info_card.dart';
 import '../../widgets/user/component/review_list.dart';
 import '../../widgets/user/component/related_products.dart';
 import '../../widgets/user/component/product_bottom_bar.dart';
-import 'package:eco_nova_app/presentation/widgets/user/component/build_product_image.dart';
+import '../../widgets/user/chat/chatdetail.dart';
 
 class ProductDetailPage extends StatefulWidget {
-  final String productId; // Receive ID for API load
+  final String productId;
   final String? heroTag;
 
   const ProductDetailPage({
@@ -47,11 +50,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         _isLoading = false;
       });
     } catch (e) {
-      print('Load product detail error: $e');
+      debugPrint('❌ Load product detail error: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Lỗi tải chi tiết sản phẩm: $e'),
+          const SnackBar(
+            content: Text('Lỗi tải chi tiết sản phẩm'),
             backgroundColor: Colors.red,
           ),
         );
@@ -60,19 +63,53 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     }
   }
 
-  void _incrementQuantity() {
-    setState(() => quantity++);
-  }
-
+  void _incrementQuantity() => setState(() => quantity++);
   void _decrementQuantity() {
-    if (quantity > 1) {
-      setState(() => quantity--);
-    }
+    if (quantity > 1) setState(() => quantity--);
   }
 
   void _toggleFavorite() {
     setState(() => isFavorite = !isFavorite);
-    // TODO: Call API to toggle favorite
+  }
+
+  // ================= CHAT WITH SELLER (FIX CHUẨN) =================
+  Future<void> _openChatWithSeller() async {
+    try {
+      final seller = _product!.seller;
+
+      final String sellerId = seller.id;
+      if (sellerId == null) {
+        throw Exception('Seller ID is null');
+      }
+
+      debugPrint('🟢 OPEN CHAT WITH SELLER ID: $sellerId');
+
+      final res =
+      await ApiService().getOrCreateConversation(sellerId);
+
+      debugPrint('🟢 CREATE/GET CONVERSATION RES: $res');
+
+      final String conversationId = res['conversation']['_id'];
+
+      if (!mounted) return;
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ChatDetailScreen(
+            shopName: seller.shopName ?? seller.username,
+            shopImage: seller.avatar ?? '',
+            conversationId: conversationId,
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('❌ Open chat error: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không thể mở chat với cửa hàng')),
+      );
+    }
   }
 
   @override
@@ -85,13 +122,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
     final product = _product!;
     final heroTag = widget.heroTag ?? product.id;
-    final title = product.name;
-    final shop = product.sellerName;
-    final price = product.formattedPrice;
-    final rating = product.rating.toStringAsFixed(1);
-    final discount = product.discountText;
-    final badges = product.displayBadges;
-    final seller = product.seller;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -105,27 +135,31 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   isFavorite: isFavorite,
                   onFavoriteToggle: _toggleFavorite,
                 ),
+
                 ProductImageCarousel(
                   heroTag: heroTag,
-                  images: product.images, // Pass full images list
+                  images: product.images,
                 ),
+
                 Padding(
-                  padding: const EdgeInsets.all(16.0),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       ProductInfoCard(
-                        title: title,
-                        price: price,
-                        discount: discount,
-                        badges: badges,
+                        title: product.name,
+                        price: product.formattedPrice,
+                        discount: product.discountText,
+                        badges: product.displayBadges,
                       ),
+
                       const SizedBox(height: 16),
                       ProductRatingSection(
-                        rating: rating,
+                        rating: product.rating.toStringAsFixed(1),
                         reviewCount: '${product.reviewCount}',
                         soldCount: '${product.soldCount}',
                       ),
+
                       const SizedBox(height: 16),
                       ProductDescription(
                         detailedDescription: product.detailedDescription,
@@ -134,20 +168,20 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                         shelfLife: product.shelfLife,
                         nutritionInfo: product.nutritionInfo,
                       ),
+
                       const SizedBox(height: 16),
                       SellerInfoCard(
-                        seller: seller,
-                        shopName: shop,
+                        seller: product.seller,
+                        shopName:
+                        product.seller.shopName ?? product.seller.username,
                       ),
+
                       const SizedBox(height: 16),
-                      ReviewList(
-                        // productId: product.id,
-                        // reviewCount: product.reviewCount,
-                      ),
+                      const ReviewList(),
+
                       const SizedBox(height: 16),
-                      RelatedProducts(
-                        // categoryId: product.category.id,
-                      ),
+                      const RelatedProducts(),
+
                       const SizedBox(height: 100),
                     ],
                   ),
@@ -155,15 +189,18 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               ],
             ),
           ),
+
+          // ============== BOTTOM BAR ==============
           Positioned(
             bottom: 0,
             left: 0,
             right: 0,
             child: ProductBottomBar(
               quantity: quantity,
-              price: price,
+              priceText: product.formattedPrice,
               onIncrement: _incrementQuantity,
               onDecrement: _decrementQuantity,
+              onChat: _openChatWithSeller,
             ),
           ),
         ],

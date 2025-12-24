@@ -1,13 +1,13 @@
-
-
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../services/api_service.dart';
 import '../../widgets/user/cart/badge_icon_button.dart';
 import '../../widgets/user/chat/chat_list_item.dart';
 import '../../widgets/user/chat/chatdetail.dart';
 import '../../widgets/user/component/ai_button.dart';
 import 'cart_screen.dart';
+
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
 
@@ -16,72 +16,29 @@ class ChatListScreen extends StatefulWidget {
 }
 
 class _ChatListScreenState extends State<ChatListScreen> {
-  // Mock data
-  final List<Map<String, dynamic>> _mockChats = [
-    {
-      'id': '1',
-      'shopName': 'Nông trại vui vẻ',
-      'shopImage': 'assets/images/shop1.png',
-      'lastMessage': 'Shop đã gửi link thanh toán Đơn hàng 12, vào xem nào quý...',
-      'time': '10:30',
-      'badge': 'Rau củ',
-      'hasUnread': true,
-    },
-    {
-      'id': '2',
-      'shopName': 'Nông trại vui vẻ',
-      'shopImage': 'assets/images/shop1.png',
-      'lastMessage': 'Shop đã gửi link thanh toán Đơn hàng 12, vào xem nào quý...',
-      'time': 'Hôm qua',
-      'badge': 'Rau củ',
-      'hasUnread': false,
-    },
-    {
-      'id': '3',
-      'shopName': 'Vườn hữu cơ Simple Life',
-      'shopImage': 'assets/images/shop2.png',
-      'lastMessage': 'Shop đã gửi link thanh toán Đơn hàng 12, vào xem nào quý...',
-      'time': '10:30',
-      'badge': 'Trái cây',
-      'hasUnread': false,
-    },
-    {
-      'id': '4',
-      'shopName': 'Chị Lan - Rau sạch Đà Lạt',
-      'shopImage': 'assets/images/shop3.png',
-      'lastMessage': 'Shop đã gửi link thanh toán Đơn hàng 12, vào xem nào quý...',
-      'time': '2 giờ',
-      'badge': 'Rau củ',
-      'hasUnread': true,
-    },
-    {
-      'id': '5',
-      'shopName': 'Nông trại vui vẻ',
-      'shopImage': 'assets/images/shop1.png',
-      'lastMessage': 'Shop đã gửi link thanh toán Đơn hàng 12, vào xem nào quý...',
-      'time': '10:30',
-      'badge': 'Củ quả',
-      'hasUnread': true,
-    },
-    {
-      'id': '6',
-      'shopName': 'Nông trại bền bỏ sổng',
-      'shopImage': 'assets/images/shop4.png',
-      'lastMessage': 'Shop đã gửi link thanh toán Đơn hàng 12, vào xem nào quý...',
-      'time': '10:30',
-      'badge': 'Nấm',
-      'hasUnread': false,
-    },
-    {
-      'id': '7',
-      'shopName': 'HTX Hòa Trạch',
-      'shopImage': 'assets/images/shop5.png',
-      'lastMessage': 'Dạ vâng chị, báo chị là tôi đã hoàn thành vào...',
-      'time': '1 tuần',
-      'badge': 'Rau củ',
-      'hasUnread': true,
-    },
-  ];
+  final ApiService _api = ApiService();
+
+  List<dynamic> conversations = [];
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadConversations();
+  }
+
+  Future<void> _loadConversations() async {
+    try {
+      final res = await _api.getConversations();
+      setState(() {
+        conversations = res;
+        loading = false;
+      });
+    } catch (e) {
+      debugPrint("❌ Error load conversations: $e");
+      setState(() => loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -101,45 +58,60 @@ class _ChatListScreenState extends State<ChatListScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.search, color: AppTheme.primary),
-            onPressed: () {
-              // Handle search
-            },
+            onPressed: () {},
           ),
-          Stack(
-            children: [
-               BadgeIconButton(
+          BadgeIconButton(
             icon: Icons.shopping_cart_outlined,
             badgeCount: 1,
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => CartScreen()),
+                MaterialPageRoute(builder: (_) => const CartScreen()),
               );
             },
           ),
-            ],
-          ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
         ],
       ),
-      body: ListView.builder(
-        itemCount: _mockChats.length,
-        itemBuilder: (context, index) {
-          final chat = _mockChats[index];
+
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : conversations.isEmpty
+          ? const Center(child: Text("Chưa có cuộc trò chuyện nào"))
+          : ListView.builder(
+        itemCount: conversations.length,
+        itemBuilder: (_, index) {
+          final c = conversations[index];
+
+          final String type = c["type"] ?? "user_seller";
+          final lastMessage = c["lastMessage"] ?? {};
+
+          final String lastText =
+              lastMessage["content"] ?? "Bắt đầu trò chuyện";
+          final String time =
+              lastMessage["timestamp"] ?? c["updatedAt"] ?? "";
+
+          // 🔥 PHÂN BIỆT CHATBOT / SHOP
+          final String shopName =
+          type == "chatbot" ? "EcoNova Bot" : "Cửa hàng";
+          final String shopAvatar =
+              "assets/images/default_shop.png";
+
           return ChatListItem(
-            shopName: chat['shopName'],
-            shopImage: chat['shopImage'],
-            lastMessage: chat['lastMessage'],
-            time: chat['time'],
-            badge: chat['badge'],
-            hasUnread: chat['hasUnread'],
+            shopName: shopName,
+            shopImage: shopAvatar,
+            lastMessage: lastText,
+            time: time,
+            badge: type == "chatbot" ? "AI" : "Shop",
+            hasUnread: false,
             onTap: () {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => ChatDetailScreen(
-                    shopName: chat['shopName'],
-                    shopImage: chat['shopImage'],
+                  builder: (_) => ChatDetailScreen(
+                    shopName: shopName,
+                    shopImage: shopAvatar,
+                    conversationId: c["_id"],
                   ),
                 ),
               );
@@ -147,7 +119,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
           );
         },
       ),
-      floatingActionButton: AI_Button(),
+
+      floatingActionButton: const AI_Button(),
     );
   }
 }

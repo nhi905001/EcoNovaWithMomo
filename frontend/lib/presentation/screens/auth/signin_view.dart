@@ -1,7 +1,10 @@
 import 'package:eco_nova_app/services/auth_service.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:eco_nova_app/providers/user_provider.dart';
+
+import '../../../../services/api_service.dart';
+
+
+
 
 class SignInView extends StatefulWidget {
   const SignInView({super.key});
@@ -22,60 +25,58 @@ class _SignInViewState extends State<SignInView> {
   Future<void> signIn() async {
     setState(() {
       isLoading = true;
-      errorMessage = null; // reset lỗi cũ
+      errorMessage = null;
     });
+
     try {
-      final data =
-          await AuthService.login(emailCtrl.text.trim(), passCtrl.text);
-      // Kiểm tra message từ backend
-      if (data['message'] != 'Login successful') {
-        setState(() {
-          errorMessage = data['message'] ?? 'Login failed';
-        });
-      } else {
-        Provider.of<UserProvider>(context, listen: false).setUser(data['user']);
-        final user = Provider.of<UserProvider>(context, listen: false).user;
-        print(user);
-        switch (data['user']['role']) {
-          case 'buyer':
-            Navigator.pushReplacementNamed(context, '/user');
-            break;
-          case 'seller':
-            Navigator.pushReplacementNamed(context, '/seller');
-            break;
-          case 'shipper':
-            Navigator.pushReplacementNamed(context, '/shipper');
-            break;
-          case 'admin':
-            Navigator.pushReplacementNamed(context, '/admin');
-            break;
-          default:
-            Navigator.pushReplacementNamed(context, '/role');
-            break;
-        }
+
+      final data = await AuthService.login(
+        emailCtrl.text.trim(),
+        passCtrl.text.trim(),
+      );
+
+      if (data['token'] == null) {
+        setState(() => errorMessage = data['message'] ?? "Login failed");
+        isLoading = false;
+        return;
+      }
+
+      // 🔥 Lưu token
+      ApiService().setToken(data['token']);
+
+      // 🔥 Lưu user info để dùng sau này
+      ApiService().setUserInfo(data['user']);
+
+      // 🔥 Điều hướng theo role
+      final role = data['user']['role'] ?? 'user';
+
+      switch (role) {
+        case 'buyer':
+          Navigator.pushReplacementNamed(context, '/user');
+          break;
+        case 'seller':
+          Navigator.pushReplacementNamed(context, '/seller');
+          break;
+        case 'shipper':
+          Navigator.pushReplacementNamed(context, '/shipper');
+          break;
+        case 'admin':
+          Navigator.pushReplacementNamed(context, '/admin');
+          break;
+        default:
+          Navigator.pushReplacementNamed(context, '/role');
+
       }
     } catch (e) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.toString())));
+      errorMessage = "Unexpected error: $e";
     }
+
     setState(() => isLoading = false);
   }
-
   Future<void> signInWithGoogle() async {
-    setState(() => isLoading = true);
-    // Stub Google (thêm package google_sign_in nếu cần full)
-    await Future.delayed(const Duration(milliseconds: 1500));
-    if (mounted) {
-      Navigator.pushReplacementNamed(context, '/role');
-    }
-    setState(() => isLoading = false);
-  }
-
-  @override
-  void dispose() {
-    emailCtrl.dispose();
-    passCtrl.dispose();
-    super.dispose();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Google sign-in not implemented")),
+    );
   }
 
   @override

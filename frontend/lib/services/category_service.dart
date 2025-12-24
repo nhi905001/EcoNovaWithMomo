@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
 class CategoryService {
-  static const String _host = '192.168.100.144';
+  static const String _host = '192.168.145.106';
   static const int _port = 5000;
 
   static Uri _buildUri(String path, [Map<String, dynamic>? queryParams]) {

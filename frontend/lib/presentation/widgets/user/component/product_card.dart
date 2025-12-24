@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../data/models/product_user.dart';
 import '../../../screens/user/product_detail_screen.dart';
 import 'build_product_image.dart';
-import '../../../../data/models/product_user.dart';
 
 class ProductCard extends StatelessWidget {
   final Product product;
@@ -17,7 +17,8 @@ class ProductCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final heroTag = product.id;
-    final imageUrl = product.images.isNotEmpty ? product.images.first : '';
+    final imageUrl =
+    product.images.isNotEmpty ? product.images.first : '';
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
@@ -34,7 +35,7 @@ class ProductCard extends StatelessWidget {
         );
       },
       child: Container(
-        width: double.infinity,                         // <-- FIX 1: full width
+        width: double.infinity,
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
@@ -43,10 +44,10 @@ class ProductCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-
-            // IMAGE SECTION
+            // ================= IMAGE =================
             ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+              borderRadius:
+              const BorderRadius.vertical(top: Radius.circular(12)),
               child: Stack(
                 children: [
                   Hero(
@@ -54,39 +55,45 @@ class ProductCard extends StatelessWidget {
                     child: buildProductImage(
                       imageUrl: imageUrl,
                       height: 120,
-                      fit: BoxFit.cover,               // <-- FIX 2
+                      fit: BoxFit.cover,
                     ),
                   ),
-                  const Positioned(top: 8, right: 8, child: CircleFavoriteButton()),
+                  const Positioned(
+                    top: 8,
+                    right: 8,
+                    child: CircleFavoriteButton(),
+                  ),
                   if (product.displayBadges.isNotEmpty)
                     Positioned(
-                      top: 8, 
-                      left: 8, 
-                      child: _buildSingleBadge(product.displayBadges.first),
+                      top: 8,
+                      left: 8,
+                      child: _buildSingleBadge(
+                        product.displayBadges.first,
+                      ),
                     ),
                 ],
               ),
             ),
 
-            // TEXT SECTION
+            // ================= CONTENT =================
             Padding(
-              padding: const EdgeInsets.all(8.0),
+              padding: const EdgeInsets.all(8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  
                   Text(
                     product.name,
-                    style: AppTheme.bodyMedium.copyWith(fontWeight: FontWeight.w600),
+                    style: AppTheme.bodyMedium
+                        .copyWith(fontWeight: FontWeight.w600),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-
                   const SizedBox(height: 4),
 
                   Text(
                     product.seller.username,
-                    style: AppTheme.caption.copyWith(color: Colors.grey[600]),
+                    style: AppTheme.caption
+                        .copyWith(color: Colors.grey[600]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -97,16 +104,19 @@ class ProductCard extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.end,
                     children: [
                       Text(
-                        '${product.formattedPrice} ',
+                        product.formattedPrice,
                         style: AppTheme.price.copyWith(
-                          fontSize: 15.5, 
-                          fontWeight: FontWeight.bold
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                       if (product.discountText != null) ...[
                         const SizedBox(width: 6),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.red,
                             borderRadius: BorderRadius.circular(6),
@@ -115,8 +125,8 @@ class ProductCard extends StatelessWidget {
                             product.discountText!,
                             style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 11.5, 
-                              fontWeight: FontWeight.bold
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
                         ),
@@ -128,7 +138,8 @@ class ProductCard extends StatelessWidget {
 
                   Row(
                     children: [
-                      const Icon(Icons.star, size: 15, color: Colors.amber),
+                      const Icon(Icons.star,
+                          size: 15, color: Colors.amber),
                       const SizedBox(width: 4),
                       Text(
                         product.rating.toStringAsFixed(1),
@@ -136,11 +147,13 @@ class ProductCard extends StatelessWidget {
                       ),
                       Text(
                         ' (${product.reviewCount})',
-                        style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey[600],
+                        ),
                       ),
                     ],
                   ),
-
                 ],
               ),
             ),
@@ -157,6 +170,7 @@ class ProductCard extends StatelessWidget {
       'Flash Sale': Colors.orange,
       'Freeship': Colors.blue,
     };
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -166,9 +180,9 @@ class ProductCard extends StatelessWidget {
       child: Text(
         text,
         style: const TextStyle(
-          color: Colors.white, 
-          fontSize: 10.5, 
-          fontWeight: FontWeight.w600
+          color: Colors.white,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -186,10 +200,14 @@ class CircleFavoriteButton extends StatelessWidget {
         color: Colors.white,
         shape: BoxShape.circle,
         boxShadow: [
-          BoxShadow(color: Colors.black12, blurRadius: 6)
+          BoxShadow(color: Colors.black12, blurRadius: 6),
         ],
       ),
-      child: const Icon(Icons.favorite_border, size: 18, color: Colors.grey),
+      child: const Icon(
+        Icons.favorite_border,
+        size: 18,
+        color: Colors.grey,
+      ),
     );
   }
 }

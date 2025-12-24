@@ -1,78 +1,119 @@
-
 import 'package:flutter/material.dart';
-
-import '../../../../core/theme/app_theme.dart';
 
 class ProductBottomBar extends StatelessWidget {
   final int quantity;
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
+  final VoidCallback onChat;
+  final String priceText;
 
   const ProductBottomBar({
     Key? key,
     required this.quantity,
     required this.onIncrement,
-    required this.onDecrement, required String price,
+    required this.onDecrement,
+    required this.onChat,
+    required this.priceText,
   }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
+        border: Border(top: BorderSide(color: Colors.grey.shade300)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, -5),
+            color: Colors.black.withOpacity(0.08),
+            blurRadius: 12,
+            offset: const Offset(0, -4),
           ),
         ],
       ),
       child: SafeArea(
+        top: false,
         child: Row(
           children: [
-            Container(
-              decoration: BoxDecoration(
-                border: Border.all(color: AppTheme.borderColor),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.remove, size: 20),
-                    onPressed: onDecrement,
-                    color: AppTheme.primary,
-                  ),
-                  Text(
-                    quantity.toString(),
-                    style: AppTheme.bodyMedium.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.add, size: 20),
-                    onPressed: onIncrement,
-                    color: AppTheme.primary,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: ElevatedButton(
-                onPressed: () {},
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+            // =======================
+            // 💬 CHAT VỚI SHOP
+            // =======================
+            InkWell(
+              onTap: onChat,
+              child: Container(
+                width: 70,
+                height: 55,
+                color: Colors.teal,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: const [
+                    Icon(Icons.chat_bubble_outline,
+                        color: Colors.white, size: 22),
+                    SizedBox(height: 4),
+                    Text(
+                      "Chat",
+                      style: TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ],
                 ),
-                child: const Text('Thêm vào giỏ hàng'),
               ),
             ),
-            const SizedBox(width: 8),
-            ElevatedButton(
-              onPressed: () {},
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+
+            // =======================
+            // 🛒 THÊM GIỎ HÀNG
+            // =======================
+            InkWell(
+              onTap: onIncrement,
+              child: Container(
+                width: 70,
+                height: 55,
+                color: Colors.teal.shade400,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: const [
+                    Icon(Icons.add_shopping_cart,
+                        color: Colors.white, size: 22),
+                    SizedBox(height: 4),
+                    Text(
+                      "Thêm",
+                      style: TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ],
+                ),
               ),
-              child: const Text('Mua ngay'),
+            ),
+
+            // =======================
+            // 🔥 MUA NGAY
+            // =======================
+            Expanded(
+              child: InkWell(
+                onTap: () {},
+                child: Container(
+                  height: 55,
+                  color: Colors.redAccent,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text(
+                        "Mua với voucher",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        priceText,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
         ),

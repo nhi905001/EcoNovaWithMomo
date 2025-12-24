@@ -1,12 +1,13 @@
-
-
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../services/product_service.dart';
+import '../../../services/auth_service.dart';
 import '../../widgets/seller/home/section_header.dart';
 import '../../widgets/seller/products/product_card.dart';
 import '../../widgets/seller/products/search_filter_bar.dart';
 import 'products/add_product_screen.dart';
 import 'products/edit_product_screen.dart';
+import 'dart:async';
 
 class ProductListScreen extends StatefulWidget {
   const ProductListScreen({Key? key}) : super(key: key);
@@ -18,65 +19,105 @@ class ProductListScreen extends StatefulWidget {
 class _ProductListScreenState extends State<ProductListScreen> {
   final TextEditingController _searchController = TextEditingController();
   String? _selectedCategory;
+  
+  List<Map<String, dynamic>> _products = [];
+  bool _isLoading = false;
+  bool _hasError = false;
+  String _errorMessage = '';
+  
+  int _currentPage = 1;
+  int _totalPages = 1;
+  int _totalProducts = 0;
+  
+  Timer? _debounce;
 
-  // Mock data for products
-  final List<Map<String, dynamic>> _products = [
-    {
-      'id': '1',
-      'imageUrl': 'https://via.placeholder.com/150',
-      'name': 'Cà chua cherry',
-      'weight': '1kg',
-      'price': '40.000đ',
-      'stock': 50,
-      'status': 'Còn hàng',
-      'statusColor': AppTheme.successColor,
-    },
-    {
-      'id': '2',
-      'imageUrl': 'https://via.placeholder.com/150',
-      'name': 'Xà lách xanh',
-      'weight': '500g',
-      'price': '25.000đ',
-      'stock': 30,
-      'status': 'Còn hàng',
-      'statusColor': AppTheme.successColor,
-    },
-    {
-      'id': '3',
-      'imageUrl': 'https://via.placeholder.com/150',
-      'name': 'Cà rốt baby',
-      'weight': '1kg',
-      'price': '35.000đ',
-      'stock': 5,
-      'status': 'Sắp hết',
-      'statusColor': AppTheme.warningColor,
-    },
-    {
-      'id': '4',
-      'imageUrl': 'https://via.placeholder.com/150',
-      'name': 'Súp lơ xanh',
-      'weight': '1kg',
-      'price': '45.000đ',
-      'stock': 0,
-      'status': 'Hết hàng',
-      'statusColor': AppTheme.errorColor,
-    },
-    {
-      'id': '5',
-      'imageUrl': 'https://via.placeholder.com/150',
-      'name': 'Cải bó xôi',
-      'weight': '500g',
-      'price': '20.000đ',
-      'stock': 40,
-      'status': 'Còn hàng',
-      'statusColor': AppTheme.successColor,
-    },
+  final List<Map<String, String>> _categories = [
+    {'id': 'fruit', 'name': 'Trái cây'},
+    {'id': 'vegetable', 'name': 'Rau xanh'},
+    {'id': 'grain', 'name': 'Ngũ cốc'},
+    {'id': 'herb', 'name': 'Rau gia vị'},
+    {'id': 'mushroom', 'name': 'Nấm'},
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _loadProducts();
+    _searchController.addListener(_onSearchChanged);
+  }
+
+  @override
   void dispose() {
+    _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
+    _debounce?.cancel();
     super.dispose();
+  }
+
+  void _onSearchChanged() {
+    if (_debounce?.isActive ?? false) _debounce!.cancel();
+    
+    _debounce = Timer(const Duration(milliseconds: 500), () {
+      if (mounted) {
+        _currentPage = 1;
+        _loadProducts();
+      }
+    });
+  }
+
+  Future<void> _loadProducts({bool showLoading = true}) async {
+    if (showLoading) {
+      setState(() {
+        _isLoading = true;
+        _hasError = false;
+      });
+    }
+
+    try {
+      final token = await AuthService.getToken();
+      if (token == null) {
+        throw Exception('Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại.');
+      }
+      
+      final result = await ProductService.getSellerProducts(
+        token: token,
+        page: _currentPage,
+        limit: 20,
+        search: _searchController.text.isNotEmpty ? _searchController.text : null,
+        category: _selectedCategory,
+      );
+
+      if (mounted) {
+        // Parse products safely
+        final productsData = result['products'];
+        List<Map<String, dynamic>> parsedProducts = [];
+        
+        if (productsData is List) {
+          for (var item in productsData) {
+            if (item is Map<String, dynamic>) {
+              parsedProducts.add(item);
+            }
+          }
+        }
+
+        setState(() {
+          _products = parsedProducts;
+          _totalPages = result['totalPages'] ?? 1;
+          _totalProducts = result['totalProducts'] ?? 0;
+          _isLoading = false;
+          _hasError = false;
+        });
+      }
+    } catch (e) {
+      print('Load products error: $e');
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _hasError = true;
+          _errorMessage = e.toString().replaceAll('Exception: ', '');
+        });
+      }
+    }
   }
 
   void _showFilterDialog() {
@@ -98,9 +139,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
               runSpacing: 8,
               children: [
                 _buildFilterChip('Tất cả', null),
-                _buildFilterChip('Trái cây', 'fruit'),
-                _buildFilterChip('Rau xanh', 'vegetable'),
-                _buildFilterChip('Ngũ cốc', 'grain'),
+                ..._categories.map((cat) => _buildFilterChip(cat['name']!, cat['id'])),
               ],
             ),
             const SizedBox(height: 20),
@@ -118,8 +157,10 @@ class _ProductListScreenState extends State<ProductListScreen> {
       onSelected: (selected) {
         setState(() {
           _selectedCategory = selected ? value : null;
+          _currentPage = 1;
         });
         Navigator.pop(context);
+        _loadProducts();
       },
       backgroundColor: AppTheme.cardBackground,
       selectedColor: AppTheme.primary.withOpacity(0.1),
@@ -133,61 +174,177 @@ class _ProductListScreenState extends State<ProductListScreen> {
     );
   }
 
-  void _editProduct(Map<String, dynamic> product) {
+  void _editProduct(String productId) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => EditProductScreen(productId: "1",),
+        builder: (context) => EditProductScreen(productId: productId),
       ),
-    ).then((updatedProduct) {
-      if (updatedProduct != null) {
-        // Update the product in the list
-        final index = _products.indexWhere((p) => p['id'] == product['id']);
-        if (index != -1) {
-          setState(() {
-            _products[index] = updatedProduct;
-          });
-        }
+    ).then((result) {
+      if (result == true) {
+        _loadProducts(showLoading: false);
       }
     });
   }
 
-  void _deleteProduct(String productId) {
-    // Placeholder for delete logic
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Xóa sản phẩm'),
-        content: const Text('Bạn có chắc chắn muốn xóa sản phẩm này?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
-          ),
-          TextButton(
-            onPressed: () {
-              setState(() {
-                _products.removeWhere((p) => p['id'] == productId);
-              });
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Đã xóa sản phẩm!')),
+ void _deleteProduct(String productId, String productName) {
+  showDialog(
+    context: context,
+    builder: (dialogContext) => AlertDialog(  // Dùng dialogContext riêng để an toàn
+      title: const Text('Xóa sản phẩm'),
+      content: Text('Bạn có chắc chắn muốn xóa "$productName"?'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Hủy'),
+        ),
+        TextButton(
+          onPressed: () async {
+            Navigator.pop(dialogContext); // Đóng dialog xác nhận
+
+            // Mở loading dialog
+            BuildContext? loadingContext;
+            showDialog(
+              context: context,
+              barrierDismissible: false,
+              builder: (ctx) {
+                loadingContext = ctx;
+                return const Center(
+                  child: Card(
+                    elevation: 8,
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(),
+                          SizedBox(height: 16),
+                          Text('Đang xóa sản phẩm...'),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            );
+
+            try {
+              final token = await AuthService.getToken();
+              if (token == null) {
+                throw Exception('Phiên đăng nhập hết hạn');
+              }
+
+              await ProductService.deleteProduct(
+                productId: productId,
+                token: token,
               );
-            },
-            child: const Text('Xóa', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
+
+              // === CHỈ THỰC HIỆN NẾU WIDGET VẪN CÒN SỐNG ===
+              if (!mounted) return;
+
+              // Đóng loading
+              if (loadingContext != null) {
+                Navigator.pop(loadingContext!);
+              }
+
+              // Thông báo thành công
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Đã xóa sản phẩm thành công!'),
+                  backgroundColor: AppTheme.successColor,
+                ),
+              );
+
+              // Reload danh sách
+              _loadProducts(showLoading: false);
+            } catch (e) {
+              // === KIỂM TRA MOUNTED TRƯỚC KHI DÙNG CONTEXT ===
+              if (!mounted) return;
+
+              // Đóng loading dù lỗi
+              if (loadingContext != null) {
+                Navigator.pop(loadingContext!);
+              }
+
+              // Thông báo lỗi
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(e.toString().replaceAll('Exception: ', '')),
+                  backgroundColor: AppTheme.errorColor,
+                ),
+              );
+            }
+          },
+          child: const Text('Xóa', style: TextStyle(color: Colors.red)),
+        ),
+      ],
+    ),
+  );
+}
+
+  String _getStockStatus(int stock) {
+    if (stock == 0) return 'Hết hàng';
+    if (stock <= 10) return 'Sắp hết';
+    return 'Còn hàng';
+  }
+
+  Color _getStockStatusColor(int stock) {
+    if (stock == 0) return AppTheme.errorColor;
+    if (stock <= 10) return AppTheme.warningColor;
+    return AppTheme.successColor;
+  }
+
+  String _formatPrice(dynamic price) {
+    if (price == null) return '0đ';
+    
+    double priceNum;
+    if (price is int) {
+      priceNum = price.toDouble();
+    } else if (price is double) {
+      priceNum = price;
+    } else if (price is String) {
+      priceNum = double.tryParse(price) ?? 0;
+    } else {
+      priceNum = 0;
+    }
+    
+    // Format with thousands separator
+    final formatted = priceNum.toStringAsFixed(0).replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), 
+      (Match m) => '${m[1]}.'
     );
+    
+    return '${formatted}đ';
+  }
+
+  String _getImageUrl(dynamic images) {
+    const placeholder = 'https://via.placeholder.com/150';
+    
+    if (images == null) return placeholder;
+    
+    if (images is List && images.isNotEmpty) {
+      final firstImage = images[0];
+      
+      if (firstImage is Map<String, dynamic>) {
+        return firstImage['url']?.toString() ?? placeholder;
+      } else if (firstImage is String) {
+        return firstImage;
+      }
+    }
+    
+    return placeholder;
+  }
+
+  int _getStock(dynamic stock) {
+    if (stock == null) return 0;
+    if (stock is int) return stock;
+    if (stock is double) return stock.toInt();
+    if (stock is String) return int.tryParse(stock) ?? 0;
+    return 0;
   }
 
   @override
   Widget build(BuildContext context) {
-    // Filter products based on category (placeholder logic)
-    final filteredProducts = _selectedCategory == null
-        ? _products
-        : _products.where((p) => p.containsValue(_selectedCategory)).toList();
-
     return Scaffold(
       backgroundColor: AppTheme.cardBackground,
       appBar: AppBar(
@@ -196,17 +353,14 @@ class _ProductListScreenState extends State<ProductListScreen> {
           IconButton(
             icon: const Icon(Icons.add),
             onPressed: () {
-              // Navigate to add product screen
               Navigator.push(
                 context,
                 MaterialPageRoute(
                   builder: (context) => const AddProductScreen(),
                 ),
-              ).then((newProduct) {
-                if (newProduct != null) {
-                  setState(() {
-                    _products.add(newProduct);
-                  });
+              ).then((result) {
+                if (result == true) {
+                  _loadProducts(showLoading: false);
                 }
               });
             },
@@ -224,39 +378,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
             ),
           ),
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: filteredProducts.length + 1,  // +1 for SectionHeader
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return Column(
-                    children: [
-                      SectionHeader(
-                        title: 'Tất cả sản phẩm',
-                        actionText: '${filteredProducts.length} sản phẩm',
-                        onActionTap: null,
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                  );
-                }
-                final product = filteredProducts[index - 1];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: ProductCard(
-                    imageUrl: product['imageUrl'],
-                    name: product['name'],
-                    weight: product['weight'],
-                    price: product['price'],
-                    stock: product['stock'],
-                    status: product['status'],
-                    statusColor: product['statusColor'],
-                    onEdit: () => _editProduct(product),
-                    onDelete: () => _deleteProduct(product['id']),
-                  ),
-                );
-              },
-            ),
+            child: _buildProductList(),
           ),
         ],
       ),
@@ -267,11 +389,9 @@ class _ProductListScreenState extends State<ProductListScreen> {
             MaterialPageRoute(
               builder: (context) => const AddProductScreen(),
             ),
-          ).then((newProduct) {
-            if (newProduct != null) {
-              setState(() {
-                _products.add(newProduct);
-              });
+          ).then((result) {
+            if (result == true) {
+              _loadProducts(showLoading: false);
             }
           });
         },
@@ -280,5 +400,106 @@ class _ProductListScreenState extends State<ProductListScreen> {
       ),
     );
   }
-}
 
+  Widget _buildProductList() {
+    if (_isLoading && _products.isEmpty) {
+      return const Center(
+        child: CircularProgressIndicator(),
+      );
+    }
+
+    if (_hasError) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline, size: 64, color: AppTheme.errorColor),
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Text(
+                _errorMessage,
+                style: AppTheme.bodyMedium,
+                textAlign: TextAlign.center,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: _loadProducts,
+              child: const Text('Thử lại'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_products.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey[400]),
+            const SizedBox(height: 16),
+            Text(
+              'Chưa có sản phẩm nào',
+              style: AppTheme.bodyLarge.copyWith(color: AppTheme.textSecondary),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Nhấn nút + để thêm sản phẩm mới',
+              style: AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => _loadProducts(showLoading: false),
+      child: ListView.builder(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: _products.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Column(
+              children: [
+                SectionHeader(
+                  title: 'Tất cả sản phẩm',
+                  actionText: '$_totalProducts sản phẩm',
+                  onActionTap: null,
+                ),
+                const SizedBox(height: 16),
+              ],
+            );
+          }
+          
+          final product = _products[index - 1];
+          
+          // Safely extract data
+          final productId = product['_id']?.toString() ?? product['id']?.toString() ?? '';
+          final name = product['name']?.toString() ?? 'N/A';
+          final weight = product['weight'];
+          final unit = product['unit']?.toString() ?? '';
+          final price = product['salePrice'] ?? product['originalPrice'] ?? product['price'] ?? 0;
+          final stock = _getStock(product['stock']);
+          final imageUrl = _getImageUrl(product['images']);
+          
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: ProductCard(
+              imageUrl: imageUrl,
+              name: name,
+              weight: '$weight$unit',
+              price: _formatPrice(price),
+              stock: stock,
+              status: _getStockStatus(stock),
+              statusColor: _getStockStatusColor(stock),
+              onEdit: () => _editProduct(productId),
+              onDelete: () => _deleteProduct(productId, name),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

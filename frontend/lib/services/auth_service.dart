@@ -4,27 +4,38 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 class AuthService {
-  static const String baseUrl =
-      'http://192.168.100.144:5000/api'; // Emulator Android, thay IP real cho device
+  // 👉 Đổi IP theo backend của bạn
+  static const String baseUrl = 'http://192.168.145.106:5000/api';
   static final Uuid _uuid = Uuid();
 
-// Lấy token từ SharedPreferences
+  /* ==========================
+     SHARED PREFERENCES GETTERS
+     ========================== */
+
   static Future<String?> getToken() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('token');
   }
 
-  // Lấy role từ SharedPreferences
   static Future<String?> getRole() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('role');
   }
 
-  // Kiểm tra đã đăng nhập chưa
+  static Future<String?> getUsername() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('username');
+  }
+
   static Future<bool> isLoggedIn() async {
     final token = await getToken();
     return token != null && token.isNotEmpty;
   }
+
+  /* ==========================
+     REGISTER
+     ========================== */
+
   static Future<Map<String, dynamic>> register(
     String username,
     String email,
@@ -33,7 +44,8 @@ class AuthService {
     String license,
     String role,
   ) async {
-    final deviceId = _uuid.v4(); // Unique device
+    final deviceId = _uuid.v4();
+
     final response = await http.post(
       Uri.parse('$baseUrl/auth/register'),
       headers: {'Content-Type': 'application/json'},
@@ -44,11 +56,30 @@ class AuthService {
         'password': password,
         'license': license,
         'role': role,
+        'deviceId': deviceId,
       }),
     );
-    if (response.statusCode == 201) return json.decode(response.body);
-    throw Exception(json.decode(response.body)['message'] ?? 'Registration failed');
+
+    if (response.statusCode == 201) {
+      final data = json.decode(response.body);
+
+      // Lưu tạm thông tin user (trước OTP)
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('username', username);
+      await prefs.setString('email', email);
+      await prefs.setString('phone', phone);
+
+      return data;
+    }
+
+    throw Exception(
+      json.decode(response.body)['message'] ?? 'Registration failed',
+    );
   }
+
+  /* ==========================
+     VERIFY OTP
+     ========================== */
 
   static Future<Map<String, dynamic>> verifyOtp(
     String userId,
@@ -57,23 +88,48 @@ class AuthService {
     final response = await http.post(
       Uri.parse('$baseUrl/auth/verify-otp'),
       headers: {'Content-Type': 'application/json'},
-      body: json.encode({'userId': userId, 'otp': otp}),
+      body: json.encode({
+        'userId': userId,
+        'otp': otp,
+      }),
     );
+
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
       final prefs = await SharedPreferences.getInstance();
+
+      // Lưu token & role
       await prefs.setString('token', data['token']);
       await prefs.setString('role', data['role']);
+
+      // Lưu thông tin user nếu backend trả về
+      if (data['user'] != null) {
+        await prefs.setString(
+            'username', data['user']['username'] ?? '');
+        await prefs.setString(
+            'email', data['user']['email'] ?? '');
+        await prefs.setString(
+            'phone', data['user']['phone'] ?? '');
+      }
+
       return data;
     }
-    throw Exception(json.decode(response.body)['message'] ?? 'OTP verification failed');
+
+    throw Exception(
+      json.decode(response.body)['message'] ?? 'OTP verification failed',
+    );
   }
+
+  /* ==========================
+     LOGIN
+     ========================== */
 
   static Future<Map<String, dynamic>> login(
     String emailOrPhone,
     String password,
   ) async {
     final deviceId = _uuid.v4();
+
     final response = await http.post(
       Uri.parse('$baseUrl/auth/login'),
       headers: {'Content-Type': 'application/json'},
@@ -83,13 +139,37 @@ class AuthService {
         'deviceId': deviceId,
       }),
     );
+
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
       final prefs = await SharedPreferences.getInstance();
+
+      // Lưu token & role
       await prefs.setString('token', data['token']);
       await prefs.setString('role', data['user']['role']);
+
+      // Lưu thông tin user
+      await prefs.setString(
+          'username', data['user']['username'] ?? '');
+      await prefs.setString(
+          'email', data['user']['email'] ?? '');
+      await prefs.setString(
+          'phone', data['user']['phone'] ?? '');
+
       return data;
     }
-    throw Exception(json.decode(response.body)['message'] ?? 'Login failed');
+
+    throw Exception(
+      json.decode(response.body)['message'] ?? 'Login failed',
+    );
+  }
+
+  /* ==========================
+     LOGOUT
+     ========================== */
+
+  static Future<void> logout() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
   }
 }

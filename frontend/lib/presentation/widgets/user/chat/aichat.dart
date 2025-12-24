@@ -1,7 +1,7 @@
-
 import 'package:flutter/material.dart';
-
 import '../../../../core/theme/app_theme.dart';
+import '../../../../services/chat_service.dart';
+import '../../../../services/api_service.dart';
 import '../../../screens/user/cart_screen.dart';
 import '../cart/badge_icon_button.dart';
 
@@ -16,51 +16,115 @@ class _AIChatScreenState extends State<AIChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
-  // Mock messages
-  final List<Map<String, dynamic>> _messages = [
-    {
-      'type': 'received',
-      'message': 'Xin Chào! Tôi là trợ lý AI củu chuối. Hãy hỏi tôi về sản phẩm, giá cả, giao hàng nhé!',
-      'time': '9:00',
-    },
-    {
-      'type': 'received',
-      'message': 'Tôi có thể giúp gì cho bạn:\n• Tư vấn sản phẩm\n• Kiểm tra giá & khuyến mãi\n• Hướng dẫn bảo quản\n• Thông tin giao hàng',
-      'time': '9:00',
-    },
-    {
-      'type': 'sent',
-      'message': 'Tôi muốn mua cà chua bí nhu cơ, có loại nào ngon không ?',
-      'time': '9:15',
-    },
-    {
-      'type': 'received',
-      'message': 'Tôi giới thiệu cho bạn hai sản phẩm cà chua bí chọn bạn:',
-      'time': '9:16',
-    },
-    {
-      'type': 'products',
-      'products': [
-        {
-          'productName': 'Cà chua bi organic',
-          'productPrice': '45.000VNĐ',
-          'productWeight': '1kg/gói',
-          'productImage': 'assets/images/tomato.png',
-        },
-        {
-          'productName': 'Cà chua bi organic',
-          'productPrice': '45.000VNĐ',
-          'productWeight': '1kg/gói',
-          'productImage': 'assets/images/tomato.png',
-        },
-      ],
-    },
-    {
-      'type': 'received',
-      'message': 'Nếu mua thêm bạn sẽ được giảm 10% đấy.',
-      'time': '9:20',
-    },
-  ];
+  final ChatService _chatService = ChatService();
+  final ApiService _apiService = ApiService();
+
+  String? _conversationId; // chatbot conversationId từ server
+  List<Map<String, dynamic>> _messages = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _setupChatbot();
+  }
+
+  // ======================================================
+  // 🚀 SETUP CHATBOT SOCKET
+  // ======================================================
+  void _setupChatbot() async {
+    final token = _apiService.getToken();
+    final user = _apiService.getUserInfo() ?? {};
+
+    if (token.isEmpty || user.isEmpty) {
+      print("❌ User chưa đăng nhập – không thể chat với bot");
+      return;
+    }
+
+    final userId = user["_id"] ?? user["id"];
+
+    if (!_chatService.isConnected) {
+      await _chatService.connectChatbotUser(
+        token: token,
+        userId: userId,
+      );
+    }
+
+    // Nhận conversationId từ backend
+    _chatService.onChatbotReady = (convId) {
+      print("🤖 AI conversation ready: $convId");
+      setState(() => _conversationId = convId);
+    };
+
+    // Nhận phản hồi AI
+    _chatService.onChatbotResponse = (data) {
+      setState(() {
+        _messages.add({
+          "type": "received",
+          "message": data["message"],
+          "time": _formatTime(DateTime.now()),
+        });
+      });
+
+      _scrollToBottom();
+    };
+
+    // Gửi yêu cầu backend tạo chatbot session
+    _chatService.initChatbotConversation();
+
+    // Lời chào mặc định
+    _messages.add({
+      "type": "received",
+      "message":
+      "Xin chào! Tôi là trợ lý AI của EcoNova. Bạn muốn hỏi gì về giá, sản phẩm, vận chuyển...?",
+      "time": _formatTime(DateTime.now()),
+    });
+  }
+
+  // ======================================================
+  // 🚀 SEND MESSAGE (ĐÃ FIX)
+  // ======================================================
+  void _sendMessage() {
+    final msg = _messageController.text.trim();
+    if (msg.isEmpty) return;
+
+    if (_conversationId == null) {
+      print("⚠️ Chưa nhận conversationId từ server!");
+      return;
+    }
+
+    setState(() {
+      _messages.add({
+        "type": "sent",
+        "message": msg,
+        "time": _formatTime(DateTime.now()),
+      });
+    });
+
+    // ⭐⭐⭐ MUST SEND conversationId ⭐⭐⭐
+    _chatService.queryUserChatbot(
+      conversationId: _conversationId!,
+      message: msg,
+    );
+
+    _messageController.clear();
+    _scrollToBottom();
+  }
+
+  // ======================================================
+  void _scrollToBottom() {
+    Future.delayed(const Duration(milliseconds: 120), () {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  String _formatTime(DateTime t) =>
+      "${t.hour}:${t.minute.toString().padLeft(2, '0')}";
 
   @override
   void dispose() {
@@ -69,412 +133,132 @@ class _AIChatScreenState extends State<AIChatScreen> {
     super.dispose();
   }
 
-  void _sendMessage() {
-    if (_messageController.text.trim().isEmpty) return;
-
-    setState(() {
-      _messages.add({
-        'type': 'sent',
-        'message': _messageController.text,
-        'time': '${DateTime.now().hour}:${DateTime.now().minute}',
-      });
-    });
-
-    _messageController.clear();
-
-    // Scroll to bottom
-    Future.delayed(const Duration(milliseconds: 100), () {
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
-      }
-    });
-  }
-
-  Widget _buildMessage(Map<String, dynamic> message) {
-    if (message['type'] == 'products') {
-      return _buildProductsList(message['products']);
-    }
-
-    final bool isSent = message['type'] == 'sent';
+  // ======================================================
+  Widget _buildMessage(Map<String, dynamic> msg) {
+    final bool sent = msg["type"] == "sent";
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(
-        mainAxisAlignment: isSent ? MainAxisAlignment.end : MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: sent ? MainAxisAlignment.end : MainAxisAlignment.start,
         children: [
-          if (!isSent) ...[
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: AppTheme.primary,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.cloud,
-                color: Colors.white,
-                size: 20,
-              ),
+          if (!sent)
+            const CircleAvatar(
+              backgroundColor: AppTheme.primary,
+              child: Icon(Icons.cloud, color: Colors.white),
             ),
-            const SizedBox(width: 8),
-          ],
+          const SizedBox(width: 8),
           Flexible(
-            child: Column(
-              crossAxisAlignment: isSent ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: isSent ? AppTheme.primary : const Color(0xFFE8F5E9),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Text(
-                    message['message'],
-                    style: AppTheme.bodyMedium.copyWith(
-                      color: isSent ? Colors.white : AppTheme.textPrimary,
-                    ),
-                  ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: sent ? AppTheme.primary : const Color(0xFFE8F5E9),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                msg["message"],
+                style: TextStyle(
+                  color: sent ? Colors.white : Colors.black87,
                 ),
-                if (message['time'] != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    message['time'],
-                    style: AppTheme.caption.copyWith(fontSize: 10),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
-          if (isSent) ...[
-            const SizedBox(width: 8),
-            const CircleAvatar(
-              radius: 16,
-              backgroundColor: AppTheme.secondaryLight,
-              child: Icon(
-                Icons.person,
-                color: AppTheme.primary,
-                size: 18,
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
 
-  Widget _buildProductsList(List<Map<String, dynamic>> products) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 16, right: 16, top: 4, bottom: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  // ======================================================
+  AppBar _buildAppbar() {
+    return AppBar(
+      backgroundColor: Colors.white,
+      elevation: 0,
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back, color: AppTheme.primary),
+        onPressed: () => Navigator.pop(context),
+      ),
+      title: const Row(
         children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: AppTheme.primary,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.cloud,
-              color: Colors.white,
-              size: 20,
+          CircleAvatar(
+            backgroundColor: AppTheme.primary,
+            child: Icon(Icons.cloud, color: Colors.white),
+          ),
+          SizedBox(width: 10),
+          Text("Trợ lý AI", style: AppTheme.heading3),
+        ],
+      ),
+      actions: [
+        BadgeIconButton(
+          icon: Icons.shopping_cart_outlined,
+          badgeCount: 1,
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const CartScreen()),
+            );
+          },
+        ),
+        const SizedBox(width: 10),
+      ],
+    );
+  }
+
+  // ======================================================
+  Widget _buildInputBar() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppTheme.borderColor)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: AppTheme.cardBackground,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: TextField(
+                controller: _messageController,
+                decoration: const InputDecoration(
+                  hintText: "Nhập tin nhắn...",
+                  border: InputBorder.none,
+                ),
+              ),
             ),
           ),
           const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: products.map((product) => _buildProductCard(product)).toList(),
+          CircleAvatar(
+            backgroundColor: AppTheme.primary,
+            child: IconButton(
+              icon: const Icon(Icons.send, color: Colors.white),
+              onPressed: _sendMessage,
             ),
-          ),
+          )
         ],
       ),
     );
   }
 
-  Widget _buildProductCard(Map<String, dynamic> product) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.borderColor),
-      ),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.asset(
-              product['productImage'],
-              width: 60,
-              height: 60,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) {
-                return Container(
-                  width: 60,
-                  height: 60,
-                  color: AppTheme.secondaryLight,
-                  child: const Icon(Icons.image, color: AppTheme.primary),
-                );
-              },
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  product['productName'],
-                  style: AppTheme.bodyMedium.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  product['productWeight'],
-                  style: AppTheme.caption.copyWith(
-                    color: AppTheme.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  product['productPrice'],
-                  style: AppTheme.price.copyWith(fontSize: 14),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: AppTheme.primary,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: const Icon(
-              Icons.add,
-              color: Colors.white,
-              size: 20,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
+  // ======================================================
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: _buildAppbar(),
       backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppTheme.primary),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: AppTheme.primary,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.cloud,
-                color: Colors.white,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: 12),
-            const Text(
-              'Trợ lý AI',
-              style: AppTheme.heading3,
-            ),
-          ],
-        ),
-        actions: [
-          Stack(
-            children: [
-            BadgeIconButton(
-            icon: Icons.shopping_cart_outlined,
-            badgeCount: 1,
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => CartScreen()),
-              );
-            },
-          ),
-            ],
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
       body: Column(
         children: [
           Expanded(
             child: ListView.builder(
               controller: _scrollController,
-              padding: const EdgeInsets.symmetric(vertical: 16),
+              padding: const EdgeInsets.only(top: 14),
               itemCount: _messages.length,
-              itemBuilder: (context, index) {
-                return _buildMessage(_messages[index]);
-              },
+              itemBuilder: (_, i) => _buildMessage(_messages[i]),
             ),
           ),
-          // Bottom action buttons
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(
-                top: BorderSide(color: AppTheme.borderColor, width: 1),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                _buildBottomButton('Kiểm tra giá', Icons.info_outline),
-                _buildBottomButton('Thông tin giao hàng', Icons.local_shipping_outlined),
-                _buildBottomButton('Khuyến mãi', Icons.sell_outlined),
-              ],
-            ),
-          ),
-          // Input bar
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-            ),
-            child: SafeArea(
-              top: false,
-              child: Row(
-                children: [
-                  // Attachment button
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppTheme.primary,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: IconButton(
-                      icon: const Icon(Icons.attach_file, color: Colors.white, size: 20),
-                      onPressed: () {
-                        // Handle attachment
-                      },
-                      padding: EdgeInsets.zero,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  // Message input
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: AppTheme.cardBackground,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _messageController,
-                              decoration: const InputDecoration(
-                                hintText: 'Nhập tin nhắn',
-                                hintStyle: TextStyle(
-                                  color: AppTheme.textLight,
-                                  fontSize: 14,
-                                ),
-                                border: InputBorder.none,
-                                contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 10,
-                                ),
-                              ),
-                              style: AppTheme.bodyMedium,
-                              maxLines: null,
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.mic, color: AppTheme.textLight, size: 20),
-                            onPressed: () {
-                              // Handle voice message
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  // Send button
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppTheme.primary,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: IconButton(
-                      icon: const Icon(Icons.send, color: Colors.white, size: 20),
-                      onPressed: _sendMessage,
-                      padding: EdgeInsets.zero,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          _buildInputBar(),
         ],
-      ),
-    );
-  }
-
-  Widget _buildBottomButton(String label, IconData icon) {
-    return Expanded(
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        child: OutlinedButton(
-          onPressed: () {
-            // Handle button action
-          },
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppTheme.textPrimary,
-            side: const BorderSide(color: AppTheme.borderColor),
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 18, color: AppTheme.primary),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: AppTheme.caption.copyWith(
-                  fontSize: 9,
-                  color: AppTheme.textPrimary,
-                ),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

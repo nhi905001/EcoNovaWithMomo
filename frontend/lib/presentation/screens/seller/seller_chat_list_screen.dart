@@ -1,9 +1,11 @@
-
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../../services/api_service.dart';
+import '../../../../services/chat_service.dart'; // ⭐ THÊM
 import '../../widgets/seller/chat/seller_chat_detail.dart';
 import '../../widgets/seller/chat/seller_chat_list_item.dart';
+
 class SellerChatListScreen extends StatefulWidget {
   const SellerChatListScreen({super.key});
 
@@ -11,83 +13,26 @@ class SellerChatListScreen extends StatefulWidget {
   State<SellerChatListScreen> createState() => _SellerChatListScreenState();
 }
 
-class _SellerChatListScreenState extends State<SellerChatListScreen> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-  
-  // Mock data - Khách hàng của người bán
-  final List<Map<String, dynamic>> _allChats = [
-    {
-      'id': '1',
-      'customerName': 'Nguyễn Thị Lan Anh',
-      'customerImage': 'assets/images/customer1.png',
-      'lastMessage': 'Cà chua này ngọt không shop?',
-      'time': '10:30',
-      'orderStatus': 'pending',
-      'unreadCount': 3,
-    },
-    {
-      'id': '2',
-      'customerName': 'Trần Văn Minh',
-      'customerImage': 'assets/images/customer2.png',
-      'lastMessage': 'Shop ơi đơn hàng của em đến đâu rồi ạ?',
-      'time': '9:45',
-      'orderStatus': 'processing',
-      'unreadCount': 1,
-    },
-    {
-      'id': '3',
-      'customerName': 'Phạm Thu Hà',
-      'customerImage': 'assets/images/customer3.png',
-      'lastMessage': 'Cảm ơn shop nhé, hàng rất tươi!',
-      'time': 'Hôm qua',
-      'orderStatus': 'completed',
-      'unreadCount': 0,
-    },
-    {
-      'id': '4',
-      'customerName': 'Lê Hoàng Nam',
-      'customerImage': 'assets/images/customer4.png',
-      'lastMessage': 'Shop có giảm giá không ạ?',
-      'time': '2 giờ',
-      'orderStatus': 'pending',
-      'unreadCount': 2,
-    },
-    {
-      'id': '5',
-      'customerName': 'Võ Thị Mai',
-      'customerImage': 'assets/images/customer5.png',
-      'lastMessage': 'Em muốn đặt thêm 2kg nữa shop',
-      'time': '1 giờ',
-      'orderStatus': 'processing',
-      'unreadCount': 5,
-    },
-    {
-      'id': '6',
-      'customerName': 'Đặng Văn Tùng',
-      'customerImage': 'assets/images/customer6.png',
-      'lastMessage': 'Dạ vâng, cảm ơn shop nhiều!',
-      'time': '3 ngày',
-      'orderStatus': 'completed',
-      'unreadCount': 0,
-    },
-    {
-      'id': '7',
-      'customerName': 'Hoàng Thị Nga',
-      'customerImage': 'assets/images/customer7.png',
-      'lastMessage': 'Shop giao hàng lúc nào được ạ?',
-      'time': '1 tuần',
-      'orderStatus': 'cancelled',
-      'unreadCount': 0,
-    },
-  ];
+class _SellerChatListScreenState extends State<SellerChatListScreen>
+    with SingleTickerProviderStateMixin {
 
-  List<Map<String, dynamic>> get _unreadChats => 
-    _allChats.where((chat) => chat['unreadCount'] > 0).toList();
+  late TabController _tabController;
+
+  final ApiService _api = ApiService();
+  final ChatService _chatService = ChatService(); // ⭐ SOCKET SERVICE
+
+  List<dynamic> allChats = [];
+  List<dynamic> unreadChats = [];
+  bool loading = true;
 
   @override
   void initState() {
     super.initState();
+
     _tabController = TabController(length: 2, vsync: this);
+
+    _connectSellerSocket();   // ⭐ CONNECT SOCKET
+    _loadSellerChats();       // LOAD LIST
   }
 
   @override
@@ -96,6 +41,60 @@ class _SellerChatListScreenState extends State<SellerChatListScreen> with Single
     super.dispose();
   }
 
+  // ================= SOCKET =================
+
+  Future<void> _connectSellerSocket() async {
+    try {
+      final token = _api.getToken();
+      final user = _api.getUserInfo();
+
+      if (token.isEmpty || user == null) return;
+
+      final sellerId = user['_id'] ?? user['id'];
+
+      if (!_chatService.isConnected) {
+        await _chatService.connectSeller(
+          token: token,
+          sellerId: sellerId,
+        );
+      }
+
+      // 🔥 LẮNG NGHE TIN NHẮN TỪ BUYER
+      _chatService.onMessageReceived = (data) {
+        debugPrint("📩 SELLER RECEIVE MESSAGE: $data");
+        _loadSellerChats(); // reload list
+      };
+
+    } catch (e) {
+      debugPrint("❌ seller socket error: $e");
+    }
+  }
+
+  // ================= API =================
+
+  // 🔥 GET /api/chat/conversations/seller
+  Future<void> _loadSellerChats() async {
+    try {
+      final res = await _api.get("/api/chat/conversations/seller");
+      final list = res["data"] ?? [];
+
+      if (!mounted) return;
+
+      setState(() {
+        allChats = list;
+        unreadChats =
+            list.where((c) => (c["unreadBySeller"] ?? 0) > 0).toList();
+        loading = false;
+      });
+
+    } catch (e) {
+      debugPrint("❌ error load seller chats: $e");
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  // ================= UI =================
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -103,205 +102,77 @@ class _SellerChatListScreenState extends State<SellerChatListScreen> with Single
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppTheme.primary),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text(
-          'Tin nhắn khách hàng',
-          style: AppTheme.heading3,
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search, color: AppTheme.primary),
-            onPressed: () {
-              // Handle search
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.filter_list, color: AppTheme.primary),
-            onPressed: () {
-              _showFilterOptions(context);
-            },
-          ),
-          const SizedBox(width: 8),
-        ],
+        title: const Text("Tin nhắn khách hàng", style: AppTheme.heading3),
         bottom: TabBar(
           controller: _tabController,
           labelColor: AppTheme.primary,
           unselectedLabelColor: AppTheme.textLight,
           indicatorColor: AppTheme.primary,
-          labelStyle: AppTheme.bodyMedium.copyWith(fontWeight: FontWeight.w600),
-          unselectedLabelStyle: AppTheme.bodyMedium,
-          tabs: [
-            Tab(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text('Tất cả'),
-                  const SizedBox(width: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primary.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '${_allChats.length}',
-                      style: const TextStyle(fontSize: 10),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Tab(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text('Chưa đọc'),
-                  const SizedBox(width: 4),
-                  if (_unreadChats.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppTheme.errorColor,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '${_unreadChats.length}',
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          tabs: const [
+            Tab(text: "Tất cả"),
+            Tab(text: "Chưa đọc"),
           ],
         ),
       ),
+
       body: TabBarView(
         controller: _tabController,
         children: [
-          // Tab Tất cả
-          _buildChatList(_allChats),
-          // Tab Chưa đọc
-          _buildChatList(_unreadChats),
+          _buildChatList(allChats),
+          _buildChatList(unreadChats),
         ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          // Handle create new chat or view statistics
-        },
-        backgroundColor: AppTheme.primary,
-        child: const Icon(Icons.bar_chart_rounded, color: Colors.white),
       ),
     );
   }
 
-  Widget _buildChatList(List<Map<String, dynamic>> chats) {
+  // ================= LIST UI =================
+
+  Widget _buildChatList(List chats) {
+    if (loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     if (chats.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.chat_bubble_outline,
-              size: 64,
-              color: AppTheme.textLight.withOpacity(0.5),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Chưa có tin nhắn nào',
-              style: AppTheme.bodyMedium.copyWith(
-                color: AppTheme.textLight,
-              ),
-            ),
-          ],
+      return const Center(
+        child: Text(
+          "Không có tin nhắn",
+          style: TextStyle(color: Colors.black54),
         ),
       );
     }
 
     return ListView.builder(
       itemCount: chats.length,
-      itemBuilder: (context, index) {
-        final chat = chats[index];
+      itemBuilder: (_, i) {
+        final c = chats[i];
+        final buyer = c["buyerId"];
+
         return SellerChatListItem(
-          customerName: chat['customerName'],
-          customerImage: chat['customerImage'],
-          lastMessage: chat['lastMessage'],
-          time: chat['time'],
-          orderStatus: chat['orderStatus'],
-          unreadCount: chat['unreadCount'],
-          onTap: () {
-            Navigator.push(
+          customerName: buyer?["name"] ?? "Khách hàng",
+          customerImage:
+              buyer?["avatarUrl"] ?? "assets/images/default_user.png",
+          lastMessage: c["lastMessage"]?["content"] ?? "",
+          time: c["updatedAt"] ?? "",
+          orderStatus: "normal",
+          unreadCount: c["unreadBySeller"] ?? 0,
+
+          onTap: () async {
+            await Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => SellerChatDetailScreen(
-                  customerName: chat['customerName'],
-                  customerImage: chat['customerImage'],
+                builder: (_) => SellerChatDetailScreen(
+                  conversationId: c["_id"],
+                  customerName: buyer?["name"],
+                  customerImage: buyer?["avatarUrl"],
                 ),
               ),
             );
+
+            // reload sau khi quay lại
+            _loadSellerChats();
           },
         );
       },
-    );
-  }
-
-  void _showFilterOptions(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (context) => Container(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Lọc theo trạng thái đơn hàng',
-              style: AppTheme.heading3.copyWith(fontSize: 16),
-            ),
-            const SizedBox(height: 16),
-            ListTile(
-              leading: const Icon(Icons.schedule, color: Colors.orange),
-              title: const Text('Chờ xác nhận'),
-              onTap: () {
-                Navigator.pop(context);
-                // Filter by pending
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.local_shipping_outlined, color: Colors.blue),
-              title: const Text('Đang xử lý'),
-              onTap: () {
-                Navigator.pop(context);
-                // Filter by processing
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.check_circle_outline, color: Colors.green),
-              title: const Text('Hoàn thành'),
-              onTap: () {
-                Navigator.pop(context);
-                // Filter by completed
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.cancel_outlined, color: Colors.red),
-              title: const Text('Đã hủy'),
-              onTap: () {
-                Navigator.pop(context);
-                // Filter by cancelled
-              },
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

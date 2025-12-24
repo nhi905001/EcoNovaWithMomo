@@ -167,7 +167,7 @@ class SearchProductCard extends StatelessWidget {
                   Row(
                     children: [
                       Text(
-                        '${product.formattedPrice}đ/${product.unit}',
+                        '${product.formattedPrice}/${product.unit}',
                         style: AppTheme.price.copyWith(fontSize: 12),
                       ),
                       if (product.discountText != null) ...[
@@ -190,15 +190,15 @@ class SearchProductCard extends StatelessWidget {
                       ],
                     ],
                   ),
-                  if (product.originalPrice != null)
-                    Text(
-                      '${product.originalPrice!.toStringAsFixed(0)}đ/${product.unit}',
-                      style: AppTheme.bodySmall.copyWith(
-                        decoration: TextDecoration.lineThrough,
-                        color: AppTheme.textLight,
-                        fontSize: 10,
-                      ),
-                    ),
+                  // if (product.originalPrice != null)
+                  //   Text(
+                  //     '${product.originalPrice!.toStringAsFixed(0)}đ/${product.unit}',
+                  //     style: AppTheme.bodySmall.copyWith(
+                  //       decoration: TextDecoration.lineThrough,
+                  //       color: AppTheme.textLight,
+                  //       fontSize: 10,
+                  //     ),
+                  //   ),
                   const SizedBox(height: 5),
                   SizedBox(
                     width: double.infinity,
