@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../data/models/order_model.dart';
+import '../../../services/order_service.dart';
 import '../../widgets/user/cart/badge_icon_button.dart';
-import '../../widgets/user/component/ai_button.dart';
 import '../../widgets/user/myorders/order_card.dart';
 import 'cart_screen.dart';
 
@@ -12,109 +13,19 @@ class MyOrdersScreen extends StatefulWidget {
   State<MyOrdersScreen> createState() => _MyOrdersScreenState();
 }
 
-class _MyOrdersScreenState extends State<MyOrdersScreen> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-  
-  final List<String> _tabs = ['Tất cả', 'Chờ xác nhận', 'Giao hàng', 'Hoàn thành'];
+class _MyOrdersScreenState extends State<MyOrdersScreen>
+    with SingleTickerProviderStateMixin {
 
-  // Mock data
-  final List<Map<String, dynamic>> _mockOrders = [
-    {
-      'id': '1',
-      'orderTitle': 'Nông trại vui vẻ',
-      'orderCode': 'M01NTVV',
-      'orderDate': '4/11/2025',
-      'status': 'completed',
-      'totalAmount': 115000.0,
-      'products': [
-        {
-          'name': 'Nông trại vui vẻ',
-          'imageUrl': 'assets/images/product1.png',
-          'shopName': 'Đình Vương Tạ',
-          'price': 25000.0,
-          'quantity': 1,
-        },
-        {
-          'name': 'Cà chua bi organic',
-          'imageUrl': 'assets/images/product2.png',
-          'shopName': 'Đình Vương Tạ',
-          'price': 45000.0,
-          'quantity': 2,
-        },
-      ],
-    },
-    {
-      'id': '2',
-      'orderTitle': 'Nông trại vui vẻ',
-      'orderCode': 'M01NTVV',
-      'orderDate': '4/11/2025',
-      'status': 'pending',
-      'totalAmount': 115000.0,
-      'products': [
-        {
-          'name': 'Nông trại vui vẻ',
-          'imageUrl': 'assets/images/product1.png',
-          'shopName': 'Đình Vương Tạ',
-          'price': 25000.0,
-          'quantity': 1,
-        },
-        {
-          'name': 'Cà chua bi organic',
-          'imageUrl': 'assets/images/product2.png',
-          'shopName': 'Đình Vương Tạ',
-          'price': 45000.0,
-          'quantity': 2,
-        },
-      ],
-    },
-    {
-      'id': '3',
-      'orderTitle': 'Nông trại vui vẻ',
-      'orderCode': 'M01NTVV',
-      'orderDate': '3/11/2025',
-      'status': 'waiting',
-      'totalAmount': 115000.0,
-      'products': [
-        {
-          'name': 'Nông trại vui vẻ',
-          'imageUrl': 'assets/images/product1.png',
-          'shopName': 'Đình Vương Tạ',
-          'price': 25000.0,
-          'quantity': 1,
-        },
-        {
-          'name': 'Cà chua bi organic',
-          'imageUrl': 'assets/images/product2.png',
-          'shopName': 'Đình Vương Tạ',
-          'price': 45000.0,
-          'quantity': 2,
-        },
-      ],
-    },
-    {
-      'id': '4',
-      'orderTitle': 'Rau củ hữu cơ',
-      'orderCode': 'M02RCHC',
-      'orderDate': '2/11/2025',
-      'status': 'cancelled',
-      'totalAmount': 95000.0,
-      'products': [
-        {
-          'name': 'Rau cải xanh organic',
-          'imageUrl': 'assets/images/product3.png',
-          'shopName': 'Fresh Farm',
-          'price': 30000.0,
-          'quantity': 2,
-        },
-        {
-          'name': 'Cà rót tím',
-          'imageUrl': 'assets/images/product4.png',
-          'shopName': 'Fresh Farm',
-          'price': 35000.0,
-          'quantity': 1,
-        },
-      ],
-    },
+  late TabController _tabController;
+  bool _isLoading = false;
+  // Key để refresh FutureBuilder
+  Key _futureKey = UniqueKey();
+    
+  final List<String> _tabs = [
+    'Tất cả',
+    'Chờ xác nhận',
+    'Giao hàng',
+    'Hoàn thành'
   ];
 
   @override
@@ -129,18 +40,126 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> with SingleTickerProvid
     super.dispose();
   }
 
-  List<Map<String, dynamic>> _getFilteredOrders(int index) {
+  List<Order> _filterOrders(List<Order> orders, int index) {
     switch (index) {
-      case 0: // Tất cả
-        return _mockOrders;
-      case 1: // Chờ xác nhận
-        return _mockOrders.where((order) => order['status'] == 'waiting').toList();
-      case 2: // Giao hàng
-        return _mockOrders.where((order) => order['status'] == 'pending').toList();
-      case 3: // Hoàn thành
-        return _mockOrders.where((order) => order['status'] == 'completed').toList();
+      case 1:
+        return orders.where((o) => o.status == 'pending').toList();
+      case 2:
+        return orders.where((o) => o.status == 'confirmed' || o.status == 'shipping').toList();
+      case 3:
+        return orders.where((o) => o.status == 'completed').toList();
       default:
-        return _mockOrders;
+        return orders;
+    }
+  }
+
+  // Hủy đơn hàng
+  Future<void> _cancelOrder(String orderId) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xác nhận hủy đơn'),
+        content: const Text('Bạn có chắc muốn hủy đơn hàng này?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Không'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hủy đơn', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    setState(() => _isLoading = true);
+
+    try {
+      await OrderService.cancelOrder(orderId);
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Đã hủy đơn hàng thành công'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        // Refresh danh sách đơn hàng
+        setState(() {
+          _futureKey = UniqueKey();
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Lỗi: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  // Xác nhận đã nhận hàng
+  Future<void> _confirmReceived(String orderId) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xác nhận đã nhận hàng'),
+        content: const Text('Bạn đã nhận được đơn hàng này?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Chưa'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Đã nhận', style: TextStyle(color: AppTheme.primary)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    setState(() => _isLoading = true);
+
+    try {
+      await OrderService.confirmReceived(orderId);
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Đã xác nhận nhận hàng thành công!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        // Refresh danh sách đơn hàng
+        setState(() {
+          _futureKey = UniqueKey();
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Lỗi: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -153,116 +172,166 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> with SingleTickerProvid
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: AppTheme.primary),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Đơn hàng của tôi',
-          style: AppTheme.heading3,
-        ),
+        title: const Text('Đơn hàng của tôi', style: AppTheme.heading3),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.search, color: AppTheme.primary),
-            onPressed: () {
-              // Handle search
-            },
-          ),
-          Stack(
-            children: [
-            BadgeIconButton(
+          BadgeIconButton(
             icon: Icons.shopping_cart_outlined,
             badgeCount: 1,
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => CartScreen()),
+                MaterialPageRoute(builder: (_) => const CartScreen()),
               );
             },
-          ),
-            ],
           ),
           const SizedBox(width: 8),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(48),
-          child: Container(
-            color: Colors.white,
-            child: TabBar(
-              controller: _tabController,
-              isScrollable: false,
-              labelColor: AppTheme.primary,
-              unselectedLabelColor: AppTheme.textLight,
-              labelStyle: AppTheme.bodyMedium.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-              unselectedLabelStyle: AppTheme.bodyMedium,
-              indicatorColor: AppTheme.primary,
-              indicatorWeight: 3,
-              tabs: _tabs.map((tab) => Tab(text: tab)).toList(),
-            ),
-          ),
+        bottom: TabBar(
+          controller: _tabController,
+          labelColor: AppTheme.primary,
+          unselectedLabelColor: AppTheme.textLight,
+          indicatorColor: AppTheme.primary,
+          tabs: _tabs.map((t) => Tab(text: t)).toList(),
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: List.generate(_tabs.length, (index) {
-          final filteredOrders = _getFilteredOrders(index);
-          
-          if (filteredOrders.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.inbox_outlined,
-                    size: 64,
-                    color: AppTheme.textLight,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Chưa có đơn hàng nào',
-                    style: AppTheme.bodyMedium.copyWith(
-                      color: AppTheme.textLight,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }
+      
+      body: Stack(
+        children: [
+          FutureBuilder<List<Order>>(
+            key: _futureKey, // Dùng key để force rebuild
+            future: OrderService.getOrders(),
+            builder: (context, snapshot) {
 
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: filteredOrders.length,
-            itemBuilder: (context, index) {
-              final order = filteredOrders[index];
-              return OrderCard(
-                orderTitle: order['orderTitle'],
-                orderCode: order['orderCode'],
-                orderDate: order['orderDate'],
-                status: order['status'],
-                products: List<Map<String, dynamic>>.from(order['products']),
-                totalAmount: order['totalAmount'],
-                onPrimaryAction: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Xử lý action chính cho đơn ${order['orderCode']}'),
-                      backgroundColor: AppTheme.primary,
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+
+              if (snapshot.hasError) {
+                return Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.error_outline, size: 48, color: Colors.red),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Lỗi tải đơn hàng',
+                        style: AppTheme.heading3,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '${snapshot.error}',
+                        style: AppTheme.bodyMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              final orders = snapshot.data ?? [];
+
+              if (orders.isEmpty) {
+                return Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.shopping_bag_outlined, size: 64, color: AppTheme.textLight),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Bạn chưa có đơn hàng nào',
+                        style: AppTheme.bodyLarge.copyWith(color: AppTheme.textLight),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              return TabBarView(
+                controller: _tabController,
+                children: List.generate(_tabs.length, (tabIndex) {
+                  final filteredOrders = _filterOrders(orders, tabIndex);
+
+                  if (filteredOrders.isEmpty) {
+                    return Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.inbox_outlined, size: 64, color: AppTheme.textLight),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Không có đơn hàng',
+                            style: AppTheme.bodyLarge.copyWith(color: AppTheme.textLight),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  return RefreshIndicator(
+                    onRefresh: () async {
+                      setState(() {
+                        _futureKey = UniqueKey();
+                      });
+                    },
+                    child: ListView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: filteredOrders.length,
+                      itemBuilder: (context, index) {
+                        final order = filteredOrders[index];
+
+                        return OrderCard(
+                          orderTitle: order.sellerName ?? 'Không rõ shop',
+                          orderCode: order.id ?? 'No ID', 
+                          orderDate: order.createdAt != null 
+                              ? '${order.createdAt.day}/${order.createdAt.month}/${order.createdAt.year}'
+                              : '--/--/----',
+                          status: order.status ?? 'pending',
+                          totalAmount: order.total ?? 0.0,
+                          products: order.items.map((item) {
+                            return {
+                              'name': item.name ?? 'Sản phẩm không tên',
+                              'imageUrl': (item.images != null && item.images.isNotEmpty) 
+                                  ? item.images[0] 
+                                  : '',
+                              'price': item.price ?? 0.0,
+                              'quantity': item.quantity ?? 0,
+                            };
+                          }).toList(),
+                          onPrimaryAction: () {
+                            // TODO: Logic mua lại hoặc liên hệ shop
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Chức năng đang phát triển')),
+                            );
+                          },
+                          onSecondaryAction: () {
+                            // TODO: Logic đánh giá hoặc liên hệ shop
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Chức năng đang phát triển')),
+                            );
+                          },
+                          onCancelOrder: () => _cancelOrder(order.id!),
+                          onConfirmReceived: () => _confirmReceived(order.id!),
+                        );
+                      },
                     ),
                   );
-                },
-                onSecondaryAction: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Xử lý action phụ cho đơn ${order['orderCode']}'),
-                      backgroundColor: AppTheme.textSecondary,
-                    ),
-                  );
-                },
+                }),
               );
             },
-          );
-        }),
+          ),
+          
+          // Loading overlay
+          if (_isLoading)
+            Container(
+              color: Colors.black26,
+              child: const Center(
+                child: CircularProgressIndicator(),
+              ),
+            ),
+        ],
       ),
-      floatingActionButton: AI_Button(),
     );
   }
 }

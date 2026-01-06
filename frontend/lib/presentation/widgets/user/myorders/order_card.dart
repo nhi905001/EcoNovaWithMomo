@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import 'package:eco_nova_app/presentation/widgets/user/component/build_product_image.dart';
 
 // Component: Order Status Badge
 class OrderStatusBadge extends StatelessWidget {
-  final String status; // 'completed', 'pending', 'waiting', 'cancelled'
+  final String status; // 'pending', 'confirmed', 'shipping', 'completed', 'cancelled'
 
   const OrderStatusBadge({
     super.key,
@@ -13,29 +14,36 @@ class OrderStatusBadge extends StatelessWidget {
 
   Map<String, dynamic> _getStatusConfig() {
     switch (status) {
-      case 'completed':
+      case 'confirmed':
         return {
-          'text': 'Hoàn thành',
-          'color': AppTheme.successColor,
-          'bgColor': AppTheme.successColor.withOpacity(0.1),
+          'text': 'Chờ xác nhận',
+          'color': const Color(0xFFFFC107),
+          'bgColor': const Color(0xFFFFC107).withOpacity(0.1),
         };
       case 'pending':
         return {
+          'text': 'Đang chuẩn bị đơn',
+          'color': const Color(0xFFE91E63), // hồng
+          'bgColor': const Color(0xFFE91E63).withOpacity(0.1),
+        };
+      case 'shipping':
+        return {
           'text': 'Đang giao',
-          'color': const Color(0xFF2196F3),
+          'color': const Color(0xFF2196F3), // xanh dương
           'bgColor': const Color(0xFF2196F3).withOpacity(0.1),
         };
-      case 'waiting':
+      case 'completed':
         return {
-          'text': 'Chờ xác nhận',
-          'color': AppTheme.warningColor,
-          'bgColor': AppTheme.warningColor.withOpacity(0.1),
+          'text': 'Hoàn thành',
+          'color': const Color(0xFF4CAF50), // xanh lá
+          'bgColor': const Color(0xFF4CAF50).withOpacity(0.1),
         };
-      default: // cancelled
+      case 'cancelled':
+      default:
         return {
           'text': 'Đã hủy',
-          'color': AppTheme.errorColor,
-          'bgColor': AppTheme.errorColor.withOpacity(0.1),
+          'color': const Color(0xFFF44336), // đỏ
+          'bgColor': const Color(0xFFF44336).withOpacity(0.1),
         };
     }
   }
@@ -64,7 +72,6 @@ class OrderStatusBadge extends StatelessWidget {
 class OrderProductItem extends StatelessWidget {
   final String name;
   final String imageUrl;
-  final String shopName;
   final double price;
   final int quantity;
 
@@ -72,7 +79,6 @@ class OrderProductItem extends StatelessWidget {
     super.key,
     required this.name,
     required this.imageUrl,
-    required this.shopName,
     required this.price,
     required this.quantity,
   });
@@ -86,29 +92,13 @@ class OrderProductItem extends StatelessWidget {
         children: [
           // Product Image
           Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppTheme.borderColor),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.asset(
-                imageUrl,
+              child: buildProductImage(
+                imageUrl: imageUrl,
+                height: 60,
+                width: 60,
                 fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) {
-                  return Container(
-                    color: AppTheme.cardBackground,
-                    child: const Icon(
-                      Icons.image_outlined,
-                      color: AppTheme.textLight,
-                    ),
-                  );
-                },
               ),
             ),
-          ),
           const SizedBox(width: 12),
           // Product Info
           Expanded(
@@ -123,11 +113,7 @@ class OrderProductItem extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  shopName,
-                  style: AppTheme.bodySmall,
-                ),
+                
                 const SizedBox(height: 4),
                 Text(
                   '${price.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]}.')}VNĐ',
@@ -161,85 +147,183 @@ class OrderActionButtons extends StatelessWidget {
   final String status;
   final VoidCallback? onPrimaryAction;
   final VoidCallback? onSecondaryAction;
+  final VoidCallback? onCancelOrder;
+  final VoidCallback? onConfirmReceived;
 
   const OrderActionButtons({
     super.key,
     required this.status,
     this.onPrimaryAction,
     this.onSecondaryAction,
+    this.onCancelOrder,
+    this.onConfirmReceived,
   });
-
-  Map<String, String> _getButtonLabels() {
-    switch (status) {
-      case 'completed':
-        return {
-          'primary': 'Mua lại',
-          'secondary': 'Đánh giá',
-        };
-      case 'pending':
-        return {
-          'primary': 'Theo dõi đơn hàng',
-          'secondary': 'Liên hệ shop',
-        };
-      case 'waiting':
-        return {
-          'primary': 'Liên hệ shop',
-          'secondary': 'Hủy đơn',
-        };
-      default: // cancelled
-        return {
-          'primary': 'Mua lại',
-          'secondary': 'Xóa đơn hàng',
-        };
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    final labels = _getButtonLabels();
-    return Row(
-      children: [
-        Expanded(
-          child: OutlinedButton(
-            onPressed: onSecondaryAction,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppTheme.primary,
-              side: const BorderSide(color: AppTheme.primary),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+    // Trạng thái: confirmed, pending - Hiển thị nút Hủy đơn
+    if (status == 'confirmed' || status == 'pending') {
+      return Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: onCancelOrder,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.red,
+                side: const BorderSide(color: Colors.red),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 12),
               ),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-            ),
-            child: Text(
-              labels['secondary']!,
-              style: AppTheme.bodyMedium.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: ElevatedButton(
-            onPressed: onPrimaryAction,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-            ),
-            child: Text(
-              labels['primary']!,
-              style: AppTheme.bodyMedium.copyWith(
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
+              child: Text(
+                'Hủy đơn',
+                style: AppTheme.bodyMedium.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Colors.red,
+                ),
               ),
             ),
           ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: ElevatedButton(
+              onPressed: onPrimaryAction,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              child: Text(
+                'Liên hệ shop',
+                style: AppTheme.bodyMedium.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Trạng thái: shipping - Hiển thị nút Xác nhận đã nhận
+    if (status == 'shipping') {
+      return Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: onSecondaryAction,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppTheme.primary,
+                side: const BorderSide(color: AppTheme.primary),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              child: Text(
+                'Liên hệ shop',
+                style: AppTheme.bodyMedium.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: ElevatedButton(
+              onPressed: onConfirmReceived,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              child: Text(
+                'Đã nhận hàng',
+                style: AppTheme.bodyMedium.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Trạng thái: completed - Hiển thị nút Mua lại và Đánh giá
+    if (status == 'completed') {
+      return Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: onSecondaryAction,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppTheme.primary,
+                side: const BorderSide(color: AppTheme.primary),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              child: Text(
+                'Đánh giá',
+                style: AppTheme.bodyMedium.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: ElevatedButton(
+              onPressed: onPrimaryAction,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              child: Text(
+                'Mua lại',
+                style: AppTheme.bodyMedium.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Trạng thái: cancelled - Hiển thị nút Mua lại
+    return ElevatedButton(
+      onPressed: onPrimaryAction,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppTheme.primary,
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
         ),
-      ],
+        padding: const EdgeInsets.symmetric(vertical: 12),
+      ),
+      child: Text(
+        'Mua lại',
+        style: AppTheme.bodyMedium.copyWith(
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
+      ),
     );
   }
 }
@@ -254,6 +338,8 @@ class OrderCard extends StatelessWidget {
   final double totalAmount;
   final VoidCallback? onPrimaryAction;
   final VoidCallback? onSecondaryAction;
+  final VoidCallback? onCancelOrder;
+  final VoidCallback? onConfirmReceived;
 
   const OrderCard({
     super.key,
@@ -265,6 +351,8 @@ class OrderCard extends StatelessWidget {
     required this.totalAmount,
     this.onPrimaryAction,
     this.onSecondaryAction,
+    this.onCancelOrder,
+    this.onConfirmReceived,
   });
 
   int get _totalProducts => products.fold(0, (sum, item) => sum + (item['quantity'] as int));
@@ -317,7 +405,6 @@ class OrderCard extends StatelessWidget {
                 return OrderProductItem(
                   name: product['name'],
                   imageUrl: product['imageUrl'],
-                  shopName: product['shopName'],
                   price: product['price'],
                   quantity: product['quantity'],
                 );
@@ -354,6 +441,8 @@ class OrderCard extends StatelessWidget {
               status: status,
               onPrimaryAction: onPrimaryAction,
               onSecondaryAction: onSecondaryAction,
+              onCancelOrder: onCancelOrder,
+              onConfirmReceived: onConfirmReceived,
             ),
           ),
         ],

@@ -1,74 +1,40 @@
-// middlewares/upload.js
 const multer = require('multer');
-const { CloudinaryStorage } = require('multer-storage-cloudinary');
-const { cloudinary } = require('../config/cloudinary.config');
+// 1. CHỈ require 'cloudinary' (không thêm .v2 ở đây)
+const cloudinary = require('cloudinary'); 
+const CloudinaryStorage = require('multer-storage-cloudinary');
 
-// ================= PRODUCT =================
-const productStorage = new CloudinaryStorage({
-  cloudinary,
-  params: {
-    folder: 'eco_nova/products',
-    allowed_formats: ['jpg', 'jpeg', 'png', 'webp', 'gif'],
-    transformation: [
-      {
-        width: 800,
-        height: 800,
-        crop: 'limit',
-        quality: 'auto',
-      },
-    ],
-  },
+// 2. Cấu hình bình thường
+cloudinary.v2.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-// ================= CATEGORY =================
-const categoryStorage = new CloudinaryStorage({
-  cloudinary,
-  params: {
-    folder: 'eco_nova/categories',
-    allowed_formats: ['jpg', 'jpeg', 'png', 'webp', 'svg'],
-    transformation: [
-      {
-        width: 512,
-        height: 512,
-        crop: 'limit',
-        quality: 'auto',
-      },
-    ],
-  },
+// 3. Truyền đối tượng cloudinary gốc vào (thư viện sẽ tự gọi .v2 bên trong)
+const productStorage = CloudinaryStorage({
+  cloudinary: cloudinary, 
+  folder: 'eco_nova/products',
+  allowedFormats: ['jpg', 'jpeg', 'png', 'webp', 'gif'],
+  transformation: [{ width: 800, height: 800, crop: 'limit' }],
 });
 
-// ================= SELLER AVATAR =================
-const sellerStorage = new CloudinaryStorage({
-  cloudinary,
-  params: {
-    folder: 'eco_nova/sellers',
-    allowed_formats: ['jpg', 'jpeg', 'png', 'webp'],
-    transformation: [
-      {
-        width: 400,
-        height: 400,
-        crop: 'fill',
-        gravity: 'face',
-        quality: 'auto',
-      },
-    ],
-  },
+const categoryStorage = CloudinaryStorage({
+  cloudinary: cloudinary,
+  folder: 'eco_nova/categories',
+  allowedFormats: ['jpg', 'jpeg', 'png', 'webp', 'svg'],
+  transformation: [{ width: 512, height: 512, crop: 'limit' }],
 });
 
-const productUpload = multer({
-  storage: productStorage,
-  limits: { fileSize: 5 * 1024 * 1024 },
+const sellerStorage = CloudinaryStorage({
+  cloudinary: cloudinary,
+  folder: 'eco_nova/sellers',
+  allowedFormats: ['jpg', 'jpeg', 'png', 'webp'],
+  transformation: [{ width: 400, height: 400, crop: 'fill', gravity: 'face' }],
 });
 
-const categoryUpload = multer({
-  storage: categoryStorage,
-  limits: { fileSize: 5 * 1024 * 1024 },
-});
-
-const sellerUpload = multer({
-  storage: sellerStorage,
-  limits: { fileSize: 3 * 1024 * 1024 },
-});
+const productUpload = multer({ storage: productStorage });
+const categoryUpload = multer({ storage: categoryStorage });
+const sellerUpload = multer({ storage: sellerStorage });
 
 module.exports = {
   productUpload,

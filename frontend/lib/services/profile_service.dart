@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'auth_service.dart';
+import '../config/config.dart';
 
 class ProfileService {
-  static const String baseUrl = AuthService.baseUrl;
+  static String baseUrl = Config.baseUrl;
   static const String _profileBase = '/seller/profile';
 
   static Future<Map<String, dynamic>> getSellerProfile({

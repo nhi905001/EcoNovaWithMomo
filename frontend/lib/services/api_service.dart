@@ -1,13 +1,15 @@
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/config.dart';
 class ApiService {
   // Singleton
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
   ApiService._internal();
 
-  final String baseUrl = 'http://192.168.145.106:5000';
+  // final String baseUrl = 'http://192.168.145.106:5000';
+  static String baseUrl = Config.baseUrl;
 
   // PRIVATE VARIABLES
   String? _token;

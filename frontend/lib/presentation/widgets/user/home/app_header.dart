@@ -6,6 +6,9 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../screens/user/cart_screen.dart';
 import '../cart/badge_icon_button.dart';
 import '../../../../services/location_service.dart';
+import 'package:provider/provider.dart';
+import '../../../../providers/cart_provider.dart';
+
 
 class AppHeader extends StatefulWidget {
   const AppHeader({Key? key}) : super(key: key);
@@ -244,13 +247,19 @@ class _AppHeaderState extends State<AppHeader> {
             onPressed: () {},
           ),
           const SizedBox(width: 8),
-          BadgeIconButton(
-            icon: Icons.shopping_cart_outlined,
-            badgeCount: 1,
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => CartScreen()),
+          Consumer<CartProvider>(
+            builder: (context, cartProvider, child) {
+              int totalItems = cartProvider.items.values
+                  .fold(0, (sum, item) => sum + item.quantity);
+              return BadgeIconButton(
+                icon: Icons.shopping_cart_outlined,
+                badgeCount: totalItems,
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => CartScreen()),
+                  );
+                },
               );
             },
           ),

@@ -5,6 +5,7 @@ class ProductBottomBar extends StatelessWidget {
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
   final VoidCallback onChat;
+  final VoidCallback onAddToCart;
   final String priceText;
 
   const ProductBottomBar({
@@ -13,11 +14,15 @@ class ProductBottomBar extends StatelessWidget {
     required this.onIncrement,
     required this.onDecrement,
     required this.onChat,
+    required this.onAddToCart,
     required this.priceText,
   }) : super(key: key);
 
+
+  
   @override
   Widget build(BuildContext context) {
+    
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -62,7 +67,7 @@ class ProductBottomBar extends StatelessWidget {
             // 🛒 THÊM GIỎ HÀNG
             // =======================
             InkWell(
-              onTap: onIncrement,
+              onTap: onAddToCart,
               child: Container(
                 width: 70,
                 height: 55,

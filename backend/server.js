@@ -55,6 +55,12 @@ const buyerProductRoutes = require('./src/routes/buyer/product.routes');
 const conversationRoutes = require('./src/routes/chat/conversation.routes');
 const messageRoutes = require('./src/routes/chat/message.routes');
 
+// Order Routes
+const orderRoutesSeller = require('./src/routes/seller/order.routes');
+const orderRoutes = require('./src/routes/buyer/order.routes');
+
+// MoMo Payment Routes
+const momoPayRoutes = require('./src/routes/buyer/momopay.routes');
 // =====================
 // 🔹 ROUTES REGISTRATION
 // =====================
@@ -64,9 +70,16 @@ app.use('/api/seller/categories', categoryRoutes);
 app.use('/api/seller/products', productRoutes);
 app.use('/api/products', buyerProductRoutes);
 
+// Order APIs
+app.use('/api/seller/orders', orderRoutesSeller);
+app.use('/api/orders', orderRoutes);
+
 // Chat APIs
 app.use('/api/chat/conversations', conversationRoutes);
 app.use('/api/chat/messages', messageRoutes); // Đã sửa lại path cho chuẩn logic
+
+// MoMo Payment APIs
+app.use('/api', momoPayRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

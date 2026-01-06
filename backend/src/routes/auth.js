@@ -58,6 +58,16 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'Sai thông tin hoặc chưa verify' });
     }
 
+    const isMatch = await user.comparePassword(password);
+
+    if (!isMatch) {
+      return res.status(401).json({ error: 'Sai mật khẩu' });
+    }
+
+    if (!user.isVerified) {
+      return res.status(401).json({ error: 'Chưa verify tài khoản' });
+    }
+
     const token = jwt.sign(
       { id: user._id, role: user.role, deviceId },
       process.env.JWT_SECRET,

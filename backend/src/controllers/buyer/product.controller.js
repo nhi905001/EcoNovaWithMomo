@@ -1,4 +1,3 @@
-// controllers/buyer/product.controller.js
 const Product = require('../../models/seller/product.model');
 const { successResponse, errorResponse } = require('../../utils/response.util');
 
@@ -19,21 +18,38 @@ const getProducts = async (req, res) => {
 
     const filter = { status: 'active' }; // Chỉ lấy sản phẩm active
 
+    // 🔍 FUZZY SEARCH - Tìm kiếm mờ
+    if (search && search.trim() !== '') {
+      const searchTerm = search.trim();
+      const searchRegex = new RegExp(searchTerm, 'i'); // Case insensitive
+      
+      filter.$or = [
+        { name: searchRegex },
+        { description: searchRegex },
+        { detailedDescription: searchRegex },
+        { origin: searchRegex }
+      ];
+    }
+
     if (category) filter.category = category;
-    if (search) filter.$text = { $search: search };
     if (isOrganic) filter.isOrganic = isOrganic === 'true';
-    if (badges) filter.badges = { $in: badges.split(',') };
+    
+    // Filter theo badges
+    if (badges) {
+      const badgeArray = badges.split(',').map(b => b.trim());
+      filter.badges = { $in: badgeArray };
+    }
 
     // Filter theo giá
     if (minPrice || maxPrice) {
-      filter.price = {};
-      if (minPrice) filter.price.$gte = parseFloat(minPrice);
-      if (maxPrice) filter.price.$lte = parseFloat(maxPrice);
+      filter.salePrice = {};
+      if (minPrice) filter.salePrice.$gte = parseFloat(minPrice);
+      if (maxPrice) filter.salePrice.$lte = parseFloat(maxPrice);
     }
 
     const products = await Product.find(filter)
       .populate('category', 'name icon')
-      .populate('seller', 'username email') // Thông tin seller
+      .populate('seller', 'username email')
       .sort(sort)
       .limit(parseInt(limit))
       .skip((page - 1) * parseInt(limit));
@@ -68,10 +84,6 @@ const getProductById = async (req, res) => {
       return errorResponse(res, 'Không tìm thấy sản phẩm', 404);
     }
 
-    // Tăng view count (optional)
-    // product.viewCount = (product.viewCount || 0) + 1;
-    // await product.save();
-
     return successResponse(res, 'Lấy thông tin sản phẩm thành công', product);
   } catch (error) {
     console.error('Get product error:', error);
@@ -90,6 +102,7 @@ const getProductsByCategory = async (req, res) => {
       status: 'active'
     })
       .populate('category', 'name icon')
+      .populate('seller', 'username email')
       .sort('-createdAt')
       .limit(parseInt(limit))
       .skip((page - 1) * parseInt(limit));
@@ -116,7 +129,7 @@ const getFeaturedProducts = async (req, res) => {
       status: 'active'
     })
       .populate('category', 'name icon')
-      .populate('seller', 'username email phone') // ← THÊM DÒNG NÀY
+      .populate('seller', 'username email phone')
       .sort('-rating -soldCount')
       .limit(10);
 
@@ -126,6 +139,7 @@ const getFeaturedProducts = async (req, res) => {
     return errorResponse(res, 'Không thể lấy sản phẩm nổi bật', 500);
   }
 };
+
 // Lấy 6 sản phẩm ngẫu nhiên
 const getRandomProducts = async (req, res) => {
   try {
@@ -134,7 +148,7 @@ const getRandomProducts = async (req, res) => {
       { $sample: { size: 6 } },
       {
         $lookup: {
-          from: 'categories', // Giả sử collection category là 'categories'
+          from: 'categories',
           localField: 'category',
           foreignField: '_id',
           as: 'category'
@@ -142,11 +156,31 @@ const getRandomProducts = async (req, res) => {
       },
       { $unwind: { path: '$category', preserveNullAndEmptyArrays: true } },
       {
+        $lookup: {
+          from: 'users',
+          localField: 'seller',
+          foreignField: '_id',
+          as: 'seller'
+        }
+      },
+      { $unwind: { path: '$seller', preserveNullAndEmptyArrays: true } },
+      {
         $project: {
-          category: {
-            name: '$category.name',
-            icon: '$category.icon'
-          }
+          name: 1,
+          description: 1,
+          salePrice: 1,
+          originalPrice: 1,
+          discount: 1,
+          images: 1,
+          rating: 1,
+          stock: 1,
+          unit: 1,
+          isOrganic: 1,
+          badges: 1,
+          'category.name': 1,
+          'category.icon': 1,
+          'seller.username': 1,
+          'seller.email': 1
         }
       }
     ]);
@@ -158,26 +192,62 @@ const getRandomProducts = async (req, res) => {
   }
 };
 
-// Sản phẩm liên quan
+// 🆕 Sản phẩm liên quan - IMPROVED
 const getRelatedProducts = async (req, res) => {
   try {
     const { productId } = req.params;
+    const { limit = 6 } = req.query;
 
     const product = await Product.findById(productId);
     if (!product) {
       return errorResponse(res, 'Không tìm thấy sản phẩm', 404);
     }
 
-    // Lấy sản phẩm cùng category
-    const relatedProducts = await Product.find({
+    // Strategy 1: Lấy sản phẩm cùng category
+    let relatedProducts = await Product.find({
       category: product.category,
-      _id: { $ne: productId }, // Không bao gồm sản phẩm hiện tại
+      _id: { $ne: productId },
       status: 'active'
     })
       .populate('category', 'name icon')
       .populate('seller', 'username email')
-      .limit(6)
-      .sort('-rating');
+      .sort('-rating -soldCount')
+      .limit(parseInt(limit));
+
+    // Strategy 2: Nếu không đủ, lấy thêm sản phẩm cùng badges
+    if (relatedProducts.length < parseInt(limit) && product.badges && product.badges.length > 0) {
+      const additionalProducts = await Product.find({
+        badges: { $in: product.badges },
+        _id: { $ne: productId, $nin: relatedProducts.map(p => p._id) },
+        status: 'active'
+      })
+        .populate('category', 'name icon')
+        .populate('seller', 'username email')
+        .sort('-rating')
+        .limit(parseInt(limit) - relatedProducts.length);
+
+      relatedProducts = [...relatedProducts, ...additionalProducts];
+    }
+
+    // Strategy 3: Nếu vẫn không đủ, lấy random
+    if (relatedProducts.length < parseInt(limit)) {
+      const randomProducts = await Product.aggregate([
+        {
+          $match: {
+            _id: { $ne: product._id, $nin: relatedProducts.map(p => p._id) },
+            status: 'active'
+          }
+        },
+        { $sample: { size: parseInt(limit) - relatedProducts.length } }
+      ]);
+
+      await Product.populate(randomProducts, [
+        { path: 'category', select: 'name icon' },
+        { path: 'seller', select: 'username email' }
+      ]);
+
+      relatedProducts = [...relatedProducts, ...randomProducts];
+    }
 
     return successResponse(res, 'Lấy sản phẩm liên quan thành công', {
       relatedProducts
@@ -188,11 +258,42 @@ const getRelatedProducts = async (req, res) => {
   }
 };
 
+// 🆕 Gợi ý tìm kiếm (autocomplete)
+const getSearchSuggestions = async (req, res) => {
+  try {
+    const { query } = req.query;
+
+    if (!query || query.trim() === '') {
+      return successResponse(res, 'Không có từ khóa tìm kiếm', { suggestions: [] });
+    }
+
+    const searchRegex = new RegExp(query.trim(), 'i');
+
+    const suggestions = await Product.find({
+      status: 'active',
+      $or: [
+        { name: searchRegex },
+        { description: searchRegex }
+      ]
+    })
+      .select('name images category')
+      .populate('category', 'name')
+      .limit(10)
+      .lean();
+
+    return successResponse(res, 'Lấy gợi ý tìm kiếm thành công', { suggestions });
+  } catch (error) {
+    console.error('Get search suggestions error:', error);
+    return errorResponse(res, 'Không thể lấy gợi ý tìm kiếm', 500);
+  }
+};
+
 module.exports = {
   getProducts,
   getProductById,
   getProductsByCategory,
   getFeaturedProducts,
   getRandomProducts,
-  getRelatedProducts
+  getRelatedProducts,
+  getSearchSuggestions
 };

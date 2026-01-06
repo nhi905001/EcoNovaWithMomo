@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'; // For SemanticsService if needed for accessibility workaround
 import 'package:image_picker/image_picker.dart';
-import 'package:http/http.dart' as http; // If needed for direct calls, but using services
+import 'package:http/http.dart'
+    as http; // If needed for direct calls, but using services
 import '../../../../core/theme/app_theme.dart';
 import '../../../widgets/seller/components/form_components.dart';
 import '../../../../services/auth_service.dart';
@@ -19,23 +20,24 @@ class AddProductScreen extends StatefulWidget {
 
 class _AddProductScreenState extends State<AddProductScreen> {
   final _formKey = GlobalKey<FormState>();
-  
+
   // Controllers cơ bản
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _detailedDescController = TextEditingController();
   final TextEditingController _priceController = TextEditingController();
-  final TextEditingController _salePriceController = TextEditingController(); // Giá bán (selling price)
+  final TextEditingController _salePriceController =
+      TextEditingController(); // Giá bán (selling price)
   final TextEditingController _discountController = TextEditingController();
   final TextEditingController _stockController = TextEditingController();
   final TextEditingController _weightController = TextEditingController();
   final TextEditingController _skuController = TextEditingController();
-  
+
   // Controllers mở rộng
   final TextEditingController _originController = TextEditingController();
   final TextEditingController _storageController = TextEditingController();
   final TextEditingController _shelfLifeController = TextEditingController();
-  
+
   // Nutrition info
   final TextEditingController _caloriesController = TextEditingController();
   final TextEditingController _proteinController = TextEditingController();
@@ -43,19 +45,28 @@ class _AddProductScreenState extends State<AddProductScreen> {
   final TextEditingController _fatController = TextEditingController();
   final TextEditingController _fiberController = TextEditingController();
   final TextEditingController _vitaminsController = TextEditingController();
-  
+
   String? _selectedCategory;
   String? _selectedUnit;
   bool _isOrganic = false;
   bool _isFeatured = false;
   bool _isLoading = false;
   bool _isLoadingCategories = false;
-  
+
   List<File> _images = [];
   List<Map<String, dynamic>> _categories = [];
   List<String> _selectedBadges = [];
 
-  final List<String> _units = ['kg', 'gram', 'túi', 'bó', 'trái', 'lon', 'chai', 'hộp'];
+  final List<String> _units = [
+    'kg',
+    'gram',
+    'túi',
+    'bó',
+    'trái',
+    'lon',
+    'chai',
+    'hộp'
+  ];
   final List<Map<String, dynamic>> _availableBadges = [
     {'value': 'bestseller', 'label': 'Bán chạy', 'color': Colors.orange},
     {'value': 'new', 'label': 'Mới', 'color': Colors.green},
@@ -64,7 +75,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     {'value': 'fresh', 'label': 'Tươi sống', 'color': Colors.blue},
     {'value': 'imported', 'label': 'Nhập khẩu', 'color': Colors.purple},
   ];
-  
+
   final ImagePicker _picker = ImagePicker();
 
   @override
@@ -98,7 +109,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
   Future<void> _loadCategories() async {
     setState(() => _isLoadingCategories = true);
-    
+
     try {
       final token = await AuthService.getToken();
       if (token == null) {
@@ -142,8 +153,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
   // ===== DIALOG THÊM CATEGORY =====
   Future<void> _showAddCategoryDialog() async {
-    final TextEditingController categoryNameController = TextEditingController();
-    final TextEditingController categoryDescController = TextEditingController();
+    final TextEditingController categoryNameController =
+        TextEditingController();
+    final TextEditingController categoryDescController =
+        TextEditingController();
     File? categoryIcon;
     bool isSaving = false;
 
@@ -185,20 +198,25 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         child: categoryIcon != null
                             ? ClipRRect(
                                 borderRadius: BorderRadius.circular(12),
-                                child: Image.file(categoryIcon!, fit: BoxFit.cover),
+                                child: Image.file(categoryIcon!,
+                                    fit: BoxFit.cover),
                               )
                             : Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(Icons.add_photo_alternate, size: 32, color: Colors.grey[600]),
+                                  Icon(Icons.add_photo_alternate,
+                                      size: 32, color: Colors.grey[600]),
                                   const SizedBox(height: 4),
-                                  Text('Icon', style: TextStyle(color: Colors.grey[600], fontSize: 12)),
+                                  Text('Icon',
+                                      style: TextStyle(
+                                          color: Colors.grey[600],
+                                          fontSize: 12)),
                                 ],
                               ),
                       ),
                     ),
                     const SizedBox(height: 16),
-                    
+
                     TextField(
                       controller: categoryNameController,
                       decoration: const InputDecoration(
@@ -208,7 +226,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    
+
                     TextField(
                       controller: categoryDescController,
                       decoration: const InputDecoration(
@@ -223,56 +241,67 @@ class _AddProductScreenState extends State<AddProductScreen> {
               ),
               actions: [
                 TextButton(
-                  onPressed: isSaving ? null : () => Navigator.pop(dialogContext),
+                  onPressed:
+                      isSaving ? null : () => Navigator.pop(dialogContext),
                   child: const Text('Hủy'),
                 ),
                 ElevatedButton(
-                  onPressed: isSaving ? null : () async {
-                    if (categoryNameController.text.trim().isEmpty) {
-                      _showSnackBar('Vui lòng nhập tên danh mục', isError: true);
-                      return;
-                    }
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          if (categoryNameController.text.trim().isEmpty) {
+                            _showSnackBar('Vui lòng nhập tên danh mục',
+                                isError: true);
+                            return;
+                          }
 
-                    setDialogState(() => isSaving = true);
+                          setDialogState(() => isSaving = true);
 
-                    try {
-                      final token = await AuthService.getToken();
-                      if (token == null) {
-                        _showSnackBar('Vui lòng đăng nhập lại', isError: true);
-                        return;
-                      }
+                          try {
+                            final token = await AuthService.getToken();
+                            if (token == null) {
+                              _showSnackBar('Vui lòng đăng nhập lại',
+                                  isError: true);
+                              return;
+                            }
 
-                      // Sử dụng CategoryService để tạo category (chỉ gọi service ở 1 nơi)
-                      final result = await CategoryService.createCategory(
-                        name: categoryNameController.text.trim(),
-                        description: categoryDescController.text.trim().isNotEmpty ? categoryDescController.text.trim() : null,
-                        iconFile: categoryIcon,
-                        token: token,
-                      );
+                            // Sử dụng CategoryService để tạo category (chỉ gọi service ở 1 nơi)
+                            final result = await CategoryService.createCategory(
+                              name: categoryNameController.text.trim(),
+                              description:
+                                  categoryDescController.text.trim().isNotEmpty
+                                      ? categoryDescController.text.trim()
+                                      : null,
+                              iconFile: categoryIcon,
+                              token: token,
+                            );
 
-                      if (result['success']) {
-                        final newCategory = result['data'];
-                        setState(() {
-                          _categories.add(newCategory);
-                          _selectedCategory = newCategory['_id'];
-                        });
+                            if (result['success']) {
+                              final newCategory = result['data'];
+                              setState(() {
+                                _categories.add(newCategory);
+                                _selectedCategory = newCategory['_id'];
+                              });
 
-                        Navigator.pop(dialogContext);
-                        _showSnackBar('Thêm danh mục thành công!');
-                      } else {
-                        _showSnackBar('Lỗi: ${result['message'] ?? 'Unknown error'}', isError: true);
-                      }
-                    } catch (e) {
-                      _showSnackBar('Có lỗi xảy ra: $e', isError: true);
-                    } finally {
-                      setDialogState(() => isSaving = false);
-                    }
-                  },
-                  child: isSaving 
+                              Navigator.pop(dialogContext);
+                              _showSnackBar('Thêm danh mục thành công!');
+                            } else {
+                              _showSnackBar(
+                                  'Lỗi: ${result['message'] ?? 'Unknown error'}',
+                                  isError: true);
+                            }
+                          } catch (e) {
+                            _showSnackBar('Có lỗi xảy ra: $e', isError: true);
+                          } finally {
+                            setDialogState(() => isSaving = false);
+                          }
+                        },
+                  child: isSaving
                       ? const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
                         )
                       : const Text('Thêm'),
                 ),
@@ -322,7 +351,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
   Future<void> _handleSave() async {
     if (!_formKey.currentState!.validate()) return;
-    
+
     if (_images.isEmpty) {
       _showSnackBar('Vui lòng thêm ít nhất 1 ảnh sản phẩm', isError: true);
       return;
@@ -337,7 +366,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
     if (_salePriceController.text.isNotEmpty) {
       final originalPrice = double.tryParse(_priceController.text);
       final salePrice = double.tryParse(_salePriceController.text);
-      if (originalPrice != null && salePrice != null && salePrice < originalPrice) {
+      if (originalPrice != null &&
+          salePrice != null &&
+          salePrice < originalPrice) {
         _showSnackBar('Giá bán phải lớn hơn hoặc bằng giá gốc', isError: true);
         return;
       }
@@ -359,11 +390,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
         'detailedDescription': _detailedDescController.text.trim(),
         'category': _selectedCategory!,
         'salePrice': double.parse(_salePriceController.text),
-        'originalPrice': _priceController.text.isNotEmpty 
-            ? double.parse(_priceController.text) 
+        'originalPrice': _priceController.text.isNotEmpty
+            ? double.parse(_priceController.text)
             : null,
-        'discount': _discountController.text.isNotEmpty 
-            ? double.parse(_discountController.text) 
+        'discount': _discountController.text.isNotEmpty
+            ? double.parse(_discountController.text)
             : 0,
         'stock': int.parse(_stockController.text),
         'weight': double.parse(_weightController.text),
@@ -371,8 +402,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
         'sku': _skuController.text.isNotEmpty ? _skuController.text : null,
         'origin': _originController.text.trim(),
         'storageInstructions': _storageController.text.trim(),
-        'shelfLife': _shelfLifeController.text.isNotEmpty 
-            ? int.parse(_shelfLifeController.text) 
+        'shelfLife': _shelfLifeController.text.isNotEmpty
+            ? int.parse(_shelfLifeController.text)
             : null,
         'isOrganic': _isOrganic,
         'isFeatured': _isFeatured,
@@ -395,12 +426,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
         imageFiles: _images, // Danh sách ảnh
         token: token,
       );
+      print('Create product result: $result');
 
       if (result['success']) {
         _clearForm();
         _showSnackBar('Thêm sản phẩm thành công!');
       } else {
-        _showSnackBar('Lỗi: ${result['message'] ?? 'Unknown error'}', isError: true);
+        _showSnackBar('Lỗi: ${result['message'] ?? 'Unknown error'}',
+            isError: true);
       }
     } catch (e) {
       print('Save exception: $e');
@@ -411,23 +444,24 @@ class _AddProductScreenState extends State<AddProductScreen> {
   }
 
   void _showSnackBar(String message, {bool isError = false}) {
-  if (!mounted) return; // Thêm check này
-  
-  // Wrap trong try-catch để tránh lỗi accessibility
-  try {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? AppTheme.errorColor : AppTheme.successColor,
-        behavior: SnackBarBehavior.floating, // Thêm dòng này
-        duration: const Duration(seconds: 3),
-      ),
-    );
-  } catch (e) {
-    // Fallback: print to console if SnackBar fails
-    debugPrint('SnackBar error: $message');
+    if (!mounted) return; // Thêm check này
+
+    // Wrap trong try-catch để tránh lỗi accessibility
+    try {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor:
+              isError ? AppTheme.errorColor : AppTheme.successColor,
+          behavior: SnackBarBehavior.floating, // Thêm dòng này
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    } catch (e) {
+      // Fallback: print to console if SnackBar fails
+      debugPrint('SnackBar error: $message');
+    }
   }
-}
 
   @override
   Widget build(BuildContext context) {
@@ -456,17 +490,18 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       onAddImage: _handleAddImage,
                       onRemoveImage: _handleRemoveImage,
                     ),
-                    
+
                     const SectionDivider(title: 'THÔNG TIN CƠ BẢN'),
-                    
+
                     CustomTextField(
                       label: 'Tên sản phẩm',
                       hint: 'VD: Cà chua cherry',
                       controller: _nameController,
-                      validator: (value) => value?.isEmpty ?? true ? 'Vui lòng nhập tên' : null,
+                      validator: (value) =>
+                          value?.isEmpty ?? true ? 'Vui lòng nhập tên' : null,
                     ),
                     const SizedBox(height: 16),
-                    
+
                     Row(
                       children: [
                         Expanded(
@@ -482,8 +517,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                       child: Text(category['name']),
                                     );
                                   }).toList(),
-                                  onChanged: (value) => setState(() => _selectedCategory = value),
-                                  validator: (value) => value == null ? 'Chọn danh mục' : null,
+                                  onChanged: (value) =>
+                                      setState(() => _selectedCategory = value),
+                                  validator: (value) =>
+                                      value == null ? 'Chọn danh mục' : null,
                                 ),
                         ),
                         const SizedBox(width: 8),
@@ -492,7 +529,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           margin: const EdgeInsets.only(top: 24),
                           child: IconButton(
                             onPressed: _showAddCategoryDialog,
-                            icon: const Icon(Icons.add_circle, color: AppTheme.primary),
+                            icon: const Icon(Icons.add_circle,
+                                color: AppTheme.primary),
                             iconSize: 32,
                             tooltip: 'Thêm danh mục mới',
                           ),
@@ -500,32 +538,36 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    
+
                     CustomTextField(
                       label: 'Mô tả ngắn',
                       hint: 'Mô tả ngắn gọn về sản phẩm',
                       controller: _descriptionController,
                       maxLines: 3,
-                      validator: (value) => value?.isEmpty ?? true ? 'Vui lòng nhập mô tả' : null,
+                      validator: (value) =>
+                          value?.isEmpty ?? true ? 'Vui lòng nhập mô tả' : null,
                     ),
                     const SizedBox(height: 16),
-                    
+
                     CustomTextField(
                       label: 'Mô tả chi tiết',
-                      hint: 'Mô tả đầy đủ về sản phẩm, lợi ích, cách sử dụng...',
+                      hint:
+                          'Mô tả đầy đủ về sản phẩm, lợi ích, cách sử dụng...',
                       controller: _detailedDescController,
                       maxLines: 5,
                     ),
                     const SizedBox(height: 16),
 
                     // Badges
-                    const Text('Nhãn sản phẩm', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const Text('Nhãn sản phẩm',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: _availableBadges.map((badge) {
-                        final isSelected = _selectedBadges.contains(badge['value']);
+                        final isSelected =
+                            _selectedBadges.contains(badge['value']);
                         return FilterChip(
                           label: Text(badge['label']),
                           selected: isSelected,
@@ -549,22 +591,24 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       children: [
                         Checkbox(
                           value: _isOrganic,
-                          onChanged: (value) => setState(() => _isOrganic = value ?? false),
+                          onChanged: (value) =>
+                              setState(() => _isOrganic = value ?? false),
                           activeColor: AppTheme.primary,
                         ),
                         const Text('Sản phẩm hữu cơ'),
                         const SizedBox(width: 16),
                         Checkbox(
                           value: _isFeatured,
-                          onChanged: (value) => setState(() => _isFeatured = value ?? false),
+                          onChanged: (value) =>
+                              setState(() => _isFeatured = value ?? false),
                           activeColor: AppTheme.primary,
                         ),
                         const Text('Sản phẩm nổi bật'),
                       ],
                     ),
-                    
+
                     const SectionDivider(title: 'GIÁ & TỒN KHO'),
-                    
+
                     CustomTextField(
                       label: 'Giá gốc',
                       hint: '40000',
@@ -576,12 +620,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       ),
                       validator: (value) {
                         if (value?.isEmpty ?? true) return 'Nhập giá';
-                        if (double.tryParse(value!) == null) return 'Giá không hợp lệ';
+                        if (double.tryParse(value!) == null)
+                          return 'Giá không hợp lệ';
                         return null;
                       },
                     ),
                     const SizedBox(height: 16),
-                    
+
                     Row(
                       children: [
                         Expanded(
@@ -591,7 +636,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             hint: '1',
                             controller: _weightController,
                             keyboardType: TextInputType.number,
-                            validator: (value) => value?.isEmpty ?? true ? 'Nhập khối lượng' : null,
+                            validator: (value) => value?.isEmpty ?? true
+                                ? 'Nhập khối lượng'
+                                : null,
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -600,24 +647,29 @@ class _AddProductScreenState extends State<AddProductScreen> {
                             label: 'Đơn vị',
                             value: _selectedUnit,
                             hint: 'Chọn',
-                            items: _units.map((unit) => DropdownMenuItem(value: unit, child: Text(unit))).toList(),
-                            onChanged: (value) => setState(() => _selectedUnit = value),
+                            items: _units
+                                .map((unit) => DropdownMenuItem(
+                                    value: unit, child: Text(unit)))
+                                .toList(),
+                            onChanged: (value) =>
+                                setState(() => _selectedUnit = value),
                             validator: (value) => value == null ? 'Chọn' : null,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
-                    
+
                     CustomTextField(
                       label: 'Tồn kho',
                       hint: '50',
                       controller: _stockController,
                       keyboardType: TextInputType.number,
-                      validator: (value) => value?.isEmpty ?? true ? 'Nhập tồn kho' : null,
+                      validator: (value) =>
+                          value?.isEmpty ?? true ? 'Nhập tồn kho' : null,
                     ),
                     const SizedBox(height: 16),
-                    
+
                     CustomTextField(
                       label: 'Mã SKU (Tùy chọn)',
                       hint: 'PRD-001',
@@ -625,19 +677,23 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     ),
 
                     const SectionDivider(title: 'KHUYẾN MÃI'),
-                    
+
                     CustomTextField(
                       label: 'Giá bán',
                       hint: '50000',
                       controller: _salePriceController,
                       keyboardType: TextInputType.number,
-                      suffixIcon: const Padding(padding: EdgeInsets.all(16), child: Text('VNĐ')),
+                      suffixIcon: const Padding(
+                          padding: EdgeInsets.all(16), child: Text('VNĐ')),
                       validator: (value) {
                         if (value != null && value.isNotEmpty) {
-                          final originalPrice = double.tryParse(_priceController.text);
+                          final originalPrice =
+                              double.tryParse(_priceController.text);
                           final salePrice = double.tryParse(value);
                           // ===== SỬA LẠI ĐIỀU KIỆN VALIDATION =====
-                          if (originalPrice != null && salePrice != null && salePrice < originalPrice) {
+                          if (originalPrice != null &&
+                              salePrice != null &&
+                              salePrice < originalPrice) {
                             return 'Giá bán phải lớn hơn hoặc bằng giá gốc';
                           }
                         }
@@ -645,24 +701,25 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       },
                     ),
                     const SizedBox(height: 16),
-                    
+
                     CustomTextField(
                       label: 'Chiết khấu (%)',
                       hint: '20',
                       controller: _discountController,
                       keyboardType: TextInputType.number,
-                      suffixIcon: const Padding(padding: EdgeInsets.all(16), child: Text('%')),
+                      suffixIcon: const Padding(
+                          padding: EdgeInsets.all(16), child: Text('%')),
                     ),
 
                     const SectionDivider(title: 'THÔNG TIN BỔ SUNG'),
-                    
+
                     CustomTextField(
                       label: 'Xuất xứ',
                       hint: 'VD: Đà Lạt, Việt Nam',
                       controller: _originController,
                     ),
                     const SizedBox(height: 16),
-                    
+
                     CustomTextField(
                       label: 'Hướng dẫn bảo quản',
                       hint: 'VD: Bảo quản nơi khô ráo, thoáng mát',
@@ -670,7 +727,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       maxLines: 2,
                     ),
                     const SizedBox(height: 16),
-                    
+
                     CustomTextField(
                       label: 'Hạn sử dụng (số ngày)',
                       hint: 'VD: 7',
@@ -679,7 +736,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     ),
 
                     const SectionDivider(title: 'THÔNG TIN DINH DƯỠNG'),
-                    
+
                     Row(
                       children: [
                         Expanded(
@@ -700,7 +757,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    
+
                     Row(
                       children: [
                         Expanded(
@@ -721,27 +778,26 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    
+
                     CustomTextField(
                       label: 'Chất xơ',
                       hint: '3g',
                       controller: _fiberController,
                     ),
                     const SizedBox(height: 16),
-                    
+
                     CustomTextField(
                       label: 'Vitamin & Khoáng chất',
                       hint: 'VD: Vitamin C, Kali, Folate',
                       controller: _vitaminsController,
                       maxLines: 2,
                     ),
-                    
+
                     const SizedBox(height: 24),
                   ],
                 ),
               ),
             ),
-            
             ActionButtonGroup(
               primaryText: 'Thêm sản phẩm',
               onPrimary: _handleSave,
@@ -774,7 +830,8 @@ class MultiImagePicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Ảnh sản phẩm (tối đa 10)', style: TextStyle(fontWeight: FontWeight.bold)),
+        const Text('Ảnh sản phẩm (tối đa 10)',
+            style: TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         SizedBox(
           height: 120,
@@ -789,15 +846,17 @@ class MultiImagePicker extends StatelessWidget {
                     width: 100,
                     margin: const EdgeInsets.only(right: 8),
                     decoration: BoxDecoration(
-                      color: images.length < 10 ? Colors.grey[200] : Colors.grey[300],
+                      color: images.length < 10
+                          ? Colors.grey[200]
+                          : Colors.grey[300],
                       border: Border.all(color: Colors.grey),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Icon(
-                      Icons.add_a_photo, 
-                      size: 40, 
-                      color: images.length < 10 ? Colors.grey : Colors.grey[400]
-                    ),
+                    child: Icon(Icons.add_a_photo,
+                        size: 40,
+                        color: images.length < 10
+                            ? Colors.grey
+                            : Colors.grey[400]),
                   ),
                 );
               }
@@ -808,7 +867,8 @@ class MultiImagePicker extends StatelessWidget {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: Image.file(images[index], fit: BoxFit.cover, width: 100, height: 120),
+                      child: Image.file(images[index],
+                          fit: BoxFit.cover, width: 100, height: 120),
                     ),
                     Positioned(
                       top: 0,
@@ -817,8 +877,10 @@ class MultiImagePicker extends StatelessWidget {
                         onTap: () => onRemoveImage(index),
                         child: Container(
                           padding: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
-                          child: const Icon(Icons.close, color: Colors.white, size: 16),
+                          decoration: const BoxDecoration(
+                              color: Colors.red, shape: BoxShape.circle),
+                          child: const Icon(Icons.close,
+                              color: Colors.white, size: 16),
                         ),
                       ),
                     ),

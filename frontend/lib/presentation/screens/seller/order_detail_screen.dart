@@ -5,13 +5,17 @@ import '../../widgets/seller/order/customer_info_card.dart';
 import '../../widgets/seller/order/order_product_item.dart';
 import '../../widgets/seller/order/order_summary_card.dart';
 import '../../widgets/seller/order/order_timeline_item.dart';
+import '../../../services/seller/order_service.dart';
+import '../../../services/auth_service.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   final String orderId;
+  final String token;
 
   const OrderDetailScreen({
     Key? key,
     required this.orderId,
+    required this.token,
   }) : super(key: key);
 
   @override
@@ -19,7 +23,51 @@ class OrderDetailScreen extends StatefulWidget {
 }
 
 class _OrderDetailScreenState extends State<OrderDetailScreen> {
-  String _orderStatus = 'pending'; // pending, confirmed, shipping, completed, cancelled
+  String _orderStatus = 'pending';
+  late OrderService _orderService;
+  Map<String, dynamic>? _orderData;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _orderService = OrderService();
+    _loadOrderData();
+  }
+
+  // ✅ Load data đúng cách
+  Future<void> _loadOrderData() async {
+    setState(() => _isLoading = true);
+    
+    try {
+      final order = await _orderService.getOrderDetail(
+        widget.token,
+        widget.orderId,
+      );
+      
+      if (order != null && mounted) {
+        setState(() {
+          _orderData = order;
+          _orderStatus = order['status'] ?? 'pending';
+          _isLoading = false;
+        });
+      } else {
+        setState(() => _isLoading = false);
+      }
+    } catch (e) {
+      print('Error loading order: $e');
+      setState(() => _isLoading = false);
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Lỗi tải đơn hàng: $e'),
+            backgroundColor: AppTheme.errorColor,
+          ),
+        );
+      }
+    }
+  }
 
   Color _getStatusColor() {
     switch (_orderStatus) {
@@ -55,6 +103,50 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     }
   }
 
+  // ✅ Cập nhật trạng thái và reload data
+  Future<void> _updateOrderStatus(String action) async {
+    String newStatus = '';
+    
+    if (action == 'xác nhận') {
+      newStatus = 'confirmed';
+    } else if (action == 'giao hàng') {
+      newStatus = 'shipping';
+    } else if (action == 'hoàn thành') {
+      newStatus = 'completed';
+    } else if (action == 'hủy') {
+      newStatus = 'cancelled';
+    }
+
+    final success = await _orderService.updateOrderStatus(
+      widget.token,
+      widget.orderId,
+      newStatus,
+    );
+
+    if (success) {
+      // Reload lại data
+      await _loadOrderData();
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Đã $action đơn hàng thành công'),
+            backgroundColor: AppTheme.successColor,
+          ),
+        );
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cập nhật thất bại'),
+            backgroundColor: AppTheme.errorColor,
+          ),
+        );
+      }
+    }
+  }
+
   void _showConfirmDialog(String action) {
     showDialog(
       context: context,
@@ -72,23 +164,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
-              setState(() {
-                if (action == 'xác nhận') {
-                  _orderStatus = 'confirmed';
-                } else if (action == 'giao hàng') {
-                  _orderStatus = 'shipping';
-                } else if (action == 'hoàn thành') {
-                  _orderStatus = 'completed';
-                } else if (action == 'hủy') {
-                  _orderStatus = 'cancelled';
-                }
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Đã $action đơn hàng thành công'),
-                  backgroundColor: AppTheme.successColor,
-                ),
-              );
+              _updateOrderStatus(action); // ✅ Gọi hàm update mới
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: action == 'hủy' ? AppTheme.errorColor : AppTheme.primary,
@@ -107,6 +183,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       appBar: AppBar(
         title: Text('Đơn hàng #${widget.orderId}', style: AppTheme.heading3),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadOrderData,
+            tooltip: 'Làm mới',
+          ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert),
             onSelected: (value) {
@@ -131,224 +212,266 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Status Badge
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              color: AppTheme.background,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _orderData == null
+              ? Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        'Trạng thái đơn hàng',
-                        style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+                      const Icon(
+                        Icons.error_outline,
+                        size: 80,
+                        color: AppTheme.errorColor,
                       ),
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: _getStatusColor().withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: _getStatusColor().withOpacity(0.3)),
-                        ),
-                        child: Text(
-                          _getStatusText(),
-                          style: AppTheme.bodyMedium.copyWith(
-                            color: _getStatusColor(),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Không lấy được dữ liệu đơn hàng',
+                        style: AppTheme.heading3,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Order ID: ${widget.orderId}',
+                        style: AppTheme.bodySmall.copyWith(color: AppTheme.textLight),
+                      ),
+                      const SizedBox(height: 24),
+                      ElevatedButton.icon(
+                        onPressed: _loadOrderData,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Thử lại'),
                       ),
                     ],
                   ),
-                  Text(
-                    '15/11/2024',
-                    style: AppTheme.bodySmall.copyWith(color: AppTheme.textLight),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Timeline
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppTheme.background,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.borderColor),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Tiến trình đơn hàng', style: AppTheme.heading3),
-                  const SizedBox(height: 20),
-                  OrderTimelineItem(
-                    title: 'Đơn hàng đã đặt',
-                    time: '15/11/2024 14:30',
-                    description: 'Đơn hàng đã được tạo và chờ xác nhận',
-                    isCompleted: true,
-                    isLast: false,
-                    icon: Icons.receipt_long,
-                  ),
-                  OrderTimelineItem(
-                    title: 'Đã xác nhận',
-                    time: _orderStatus != 'pending' ? '15/11/2024 14:45' : 'Chờ xác nhận',
-                    description: _orderStatus != 'pending' 
-                        ? 'Người bán đã xác nhận đơn hàng'
-                        : null,
-                    isCompleted: _orderStatus != 'pending',
-                    isLast: false,
-                    icon: Icons.check_circle_outline,
-                  ),
-                  OrderTimelineItem(
-                    title: 'Đang giao hàng',
-                    time: _orderStatus == 'shipping' || _orderStatus == 'completed'
-                        ? '15/11/2024 15:00'
-                        : 'Chờ giao hàng',
-                    description: _orderStatus == 'shipping' || _orderStatus == 'completed'
-                        ? 'Đơn hàng đang được vận chuyển'
-                        : null,
-                    isCompleted: _orderStatus == 'shipping' || _orderStatus == 'completed',
-                    isLast: false,
-                    icon: Icons.local_shipping_outlined,
-                  ),
-                  OrderTimelineItem(
-                    title: 'Đã giao hàng',
-                    time: _orderStatus == 'completed' ? '15/11/2024 17:30' : 'Chờ giao hàng',
-                    description: _orderStatus == 'completed'
-                        ? 'Đơn hàng đã được giao thành công'
-                        : null,
-                    isCompleted: _orderStatus == 'completed',
-                    isLast: true,
-                    icon: Icons.done_all,
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Customer Info
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: CustomerInfoCard(
-                name: 'Nguyễn Văn A',
-                phone: '0123 456 789',
-                address: '123 Đường ABC, Phường XYZ, Quận 1, TP. Hồ Chí Minh',
-                onCall: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Đang gọi khách hàng...')),
-                  );
-                },
-                onMessage: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Đang mở tin nhắn...')),
-                  );
-                },
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Products
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppTheme.background,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.borderColor),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Sản phẩm', style: AppTheme.heading3),
-                  const SizedBox(height: 16),
-                  const OrderProductItem(
-                    imageUrl: 'https://via.placeholder.com/150',
-                    name: 'Cà chua cherry',
-                    weight: '1kg',
-                    quantity: 2,
-                    price: '40.000đ',
-                    totalPrice: '80.000đ',
-                  ),
-                  const OrderProductItem(
-                    imageUrl: 'https://via.placeholder.com/150',
-                    name: 'Xà lách xanh',
-                    weight: '500g',
-                    quantity: 1,
-                    price: '25.000đ',
-                    totalPrice: '25.000đ',
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Order Summary
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: OrderSummaryCard(
-                subtotal: '105.000đ',
-                shippingFee: '15.000đ',
-                total: '120.000đ',
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Notes
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppTheme.background,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.borderColor),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Ghi chú', style: AppTheme.heading3),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Giao hàng trước 5 giờ chiều. Gọi trước khi giao.',
-                    style: AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 100),
-          ],
-        ),
-      ),
-      bottomSheet: _orderStatus == 'cancelled' || _orderStatus == 'completed'
+                )
+              : _buildOrderContent(_orderData!),
+      bottomSheet: _isLoading || _orderData == null
           ? null
-          : Container(
-              padding: const EdgeInsets.all(16),
-              decoration: const BoxDecoration(
-                color: AppTheme.background,
-                border: Border(
-                  top: BorderSide(color: AppTheme.borderColor),
+          : (_orderStatus == 'cancelled' || _orderStatus == 'completed')
+              ? null
+              : Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: const BoxDecoration(
+                    color: AppTheme.background,
+                    border: Border(
+                      top: BorderSide(color: AppTheme.borderColor),
+                    ),
+                  ),
+                  child: SafeArea(
+                    child: _buildActionButtons(),
+                  ),
                 ),
+    );
+  }
+
+  Widget _buildOrderContent(Map<String, dynamic> order) {
+    print('Building order content with status: ${order['status']}');
+    
+    final buyerInfo = order['buyerId'] ?? {};
+    final products = order['products'] ?? [];
+    
+    return SingleChildScrollView(
+      child: Column(
+        children: [
+          // Status badge
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            color: AppTheme.background,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: _getStatusColor().withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: _getStatusColor()),
               ),
-              child: SafeArea(
-                child: _buildActionButtons(),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(_getStatusIcon(), color: _getStatusColor(), size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    _getStatusText(),
+                    style: AppTheme.heading3.copyWith(
+                      color: _getStatusColor(),
+                    ),
+                  ),
+                ],
               ),
             ),
+          ),
+
+          // Customer Info
+          CustomerInfoCard(
+            name: order['deliveryInfo']?['name'] ?? buyerInfo['name'] ?? 'Khách hàng',
+            phone: order['deliveryInfo']?['phone'] ?? buyerInfo['phone'] ?? 'Chưa có SĐT',
+            address: order['deliveryInfo']?['address'] ?? buyerInfo['address'] ?? 'Chưa có địa chỉ',
+            onCall: () {},
+            onMessage: () {},
+          ),
+
+          const SizedBox(height: 8),
+
+          // Products
+          Container(
+            color: AppTheme.background,
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Sản phẩm', style: AppTheme.heading3),
+                const SizedBox(height: 12),
+                ...products.map<Widget>((item) {
+                  final product = item['productId'] ?? {};
+                  
+                  // ✅ Lấy giá từ ITEM, không phải product
+                  double price = _parseDouble(item['price']);
+                  int quantity = _parseInt(item['quantity']);
+                  final total = price * quantity;
+                  
+                  print('Product: ${product['name']}, Price: $price, Quantity: $quantity, Total: $total');
+                  
+                  // Lấy hình ảnh
+                  String imageUrl = 'https://via.placeholder.com/100';
+                  if (product['images'] != null && product['images'] is List) {
+                    final images = product['images'] as List;
+                    if (images.isNotEmpty) {
+                      imageUrl = images[0].toString();
+                    }
+                  }
+                  
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: OrderProductItem(
+                      imageUrl: imageUrl,
+                      name: product['name']?.toString() ?? 'Sản phẩm',
+                      weight: product['weight']?.toString() ?? '',
+                      quantity: quantity,
+                      price: _formatCurrency(price),
+                      totalPrice: _formatCurrency(total),
+                    ),
+                  );
+                }).toList(),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          // Order Summary
+          Container(
+            color: AppTheme.background,
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Tổng đơn hàng', style: AppTheme.heading3),
+                const SizedBox(height: 12),
+                _buildSummaryRow('Tạm tính', _formatCurrency(_getOrderTotal(order))),
+                _buildSummaryRow('Phí vận chuyển', '0đ'),
+                const Divider(height: 24),
+                _buildSummaryRow(
+                  'Tổng cộng',
+                  _formatCurrency(_getOrderTotal(order)),
+                  isTotal: true,
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 100),
+        ],
+      ),
     );
+  }
+
+  // Helper functions
+  double _parseDouble(dynamic value) {
+    if (value == null) return 0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    return double.tryParse(value.toString()) ?? 0;
+  }
+
+  int _parseInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is double) return value.toInt();
+    return int.tryParse(value.toString()) ?? 0;
+  }
+
+  double _getOrderTotal(Map<String, dynamic> order) {
+    // Ưu tiên dùng total từ API
+    if (order['total'] != null) {
+      return _parseDouble(order['total']);
+    }
+    
+    // Nếu không có thì tính từ products
+    double total = 0;
+    final products = order['products'] ?? [];
+    
+    for (var item in products) {
+      // ✅ Lấy giá từ item['price']
+      double price = _parseDouble(item['price']);
+      int quantity = _parseInt(item['quantity']);
+      total += price * quantity;
+    }
+    
+    return total;
+  }
+
+  Widget _buildSummaryRow(String label, String value, {bool isTotal = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: isTotal ? AppTheme.heading3 : AppTheme.bodyMedium,
+          ),
+          Text(
+            value,
+            style: isTotal
+                ? AppTheme.heading2.copyWith(color: AppTheme.primary)
+                : AppTheme.bodyMedium.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatCurrency(double amount) {
+    int roundedAmount = amount.round();
+    String amountStr = roundedAmount.toString();
+    String formatted = '';
+    int counter = 0;
+    
+    for (int i = amountStr.length - 1; i >= 0; i--) {
+      if (counter > 0 && counter % 3 == 0) {
+        formatted = '.$formatted';
+      }
+      formatted = amountStr[i] + formatted;
+      counter++;
+    }
+    
+    return '${formatted}đ';
+  }
+
+  IconData _getStatusIcon() {
+    switch (_orderStatus) {
+      case 'pending':
+        return Icons.schedule;
+      case 'confirmed':
+        return Icons.check_circle;
+      case 'shipping':
+        return Icons.local_shipping;
+      case 'completed':
+        return Icons.done_all;
+      case 'cancelled':
+        return Icons.cancel;
+      default:
+        return Icons.help_outline;
+    }
   }
 
   Widget _buildActionButtons() {

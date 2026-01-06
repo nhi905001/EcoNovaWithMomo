@@ -2,10 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
+import '../config/config.dart';
 
 class CategoryService {
-  static const String _host = '192.168.145.106';
-  static const int _port = 5000;
+  static const String _host = Config.host;
+  static const int _port = Config.port;
 
   static Uri _buildUri(String path, [Map<String, dynamic>? queryParams]) {
     return Uri(
@@ -19,7 +20,9 @@ class CategoryService {
 
   // Helper method to add auth header if token is provided
   static Map<String, String> _getHeaders({String? token}) {
-    final headers = <String, String>{'Content-Type': 'application/json'};
+    final headers = <String, String>{
+      'Accept': 'application/json', // Nên thêm Accept
+    };
     if (token != null) {
       headers['Authorization'] = 'Bearer $token';
     }
@@ -27,10 +30,11 @@ class CategoryService {
   }
 
   // Lấy danh sách categories
-  static Future<List<Map<String, dynamic>>> getAllCategories({String? token}) async {
+  static Future<List<Map<String, dynamic>>> getAllCategories(
+      {String? token}) async {
     try {
       final uri = _buildUri('/api/seller/categories');
-      
+
       final response = await http.get(
         uri,
         headers: _getHeaders(token: token),
@@ -43,7 +47,8 @@ class CategoryService {
         }
         return [];
       } else {
-        throw Exception(json.decode(response.body)['message'] ?? 'Failed to load categories');
+        throw Exception(json.decode(response.body)['message'] ??
+            'Failed to load categories');
       }
     } catch (e) {
       print('Get categories error: $e');
@@ -63,7 +68,7 @@ class CategoryService {
 
       // Tạo multipart request
       var request = http.MultipartRequest('POST', uri);
-      
+
       // Add auth header
       request.headers['Authorization'] = 'Bearer $token';
 
@@ -78,7 +83,8 @@ class CategoryService {
           await http.MultipartFile.fromPath(
             'icon', // Field name khớp backend middleware
             iconFile.path,
-            contentType: MediaType('image', 'jpeg'), // Điều chỉnh theo loại file nếu cần
+            contentType:
+                MediaType('image', 'jpeg'), // Điều chỉnh theo loại file nếu cần
           ),
         );
       }

@@ -1,5 +1,6 @@
 // lib/presentation/screens/user/product_detail_screen.dart
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../data/models/product_user.dart';
 import '../../../../services/product_service.dart';
@@ -15,6 +16,8 @@ import '../../widgets/user/component/review_list.dart';
 import '../../widgets/user/component/related_products.dart';
 import '../../widgets/user/component/product_bottom_bar.dart';
 import '../../widgets/user/chat/chatdetail.dart';
+import '../../../providers/cart_provider.dart';
+import '../../../data/models/cart_item.dart';
 
 class ProductDetailPage extends StatefulWidget {
   final String productId;
@@ -40,6 +43,31 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   void initState() {
     super.initState();
     _loadProductDetail();
+  }
+
+  // Logic thêm vào giỏ hàng của bạn
+  void _addToCart() {
+    if (_product == null) return;
+    
+    final cart = context.read<CartProvider>();
+    final product = _product!;
+
+    cart.addToCart(
+      CartItem(
+        productId: product.id,
+        name: product.name,
+        image: product.images.isNotEmpty ? product.images.first : '',
+        price: product.price.toDouble(),
+        quantity: quantity,
+      ),
+    );
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Đã thêm vào giỏ hàng'),
+        duration: Duration(seconds: 1),
+      ),
+    );
   }
 
   Future<void> _loadProductDetail() async {
@@ -180,7 +208,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       const ReviewList(),
 
                       const SizedBox(height: 16),
-                      const RelatedProducts(),
+                      RelatedProducts(currentProductId: product.id),
 
                       const SizedBox(height: 100),
                     ],
@@ -201,6 +229,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               onIncrement: _incrementQuantity,
               onDecrement: _decrementQuantity,
               onChat: _openChatWithSeller,
+              onAddToCart: _addToCart,
             ),
           ),
         ],

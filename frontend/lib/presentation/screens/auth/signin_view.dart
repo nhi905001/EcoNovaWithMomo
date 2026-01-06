@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 
 import '../../../../services/api_service.dart';
 
-
-
+import '../../../providers/user_provider.dart';
+import '../../../providers/cart_provider.dart';
+import 'package:provider/provider.dart';
 
 class SignInView extends StatefulWidget {
   const SignInView({super.key});
@@ -39,8 +40,11 @@ class _SignInViewState extends State<SignInView> {
         setState(() => errorMessage = data['message'] ?? "Login failed");
         isLoading = false;
         return;
-      }
-
+      } else {
+        Provider.of<UserProvider>(context, listen: false).setUser(data['user']);
+        final user = Provider.of<UserProvider>(context, listen: false).user!;
+        context.read<CartProvider>().setUser(user['id']);
+        print(user);
       // 🔥 Lưu token
       ApiService().setToken(data['token']);
 
@@ -65,7 +69,7 @@ class _SignInViewState extends State<SignInView> {
           break;
         default:
           Navigator.pushReplacementNamed(context, '/role');
-
+      }
       }
     } catch (e) {
       errorMessage = "Unexpected error: $e";

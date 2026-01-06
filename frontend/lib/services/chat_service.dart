@@ -1,4 +1,5 @@
 import 'package:socket_io_client/socket_io_client.dart' as IO;
+import '../config/config.dart';
 
 class ChatService {
   static final ChatService _instance = ChatService._internal();
@@ -18,7 +19,7 @@ class ChatService {
   Function(Map<String, dynamic>)? onAISuggestion;
 
   // ⚠️ ĐỔI IP NÀY THEO MÁY BACKEND
-  final String baseUrl = "http://192.168.145.106:5000";
+  static String baseUrl = Config.baseUrl;
 
   // ==================================================
   // 🔥 CONNECT BUYER

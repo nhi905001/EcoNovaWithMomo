@@ -1,4 +1,5 @@
 // lib/presentation/screens/user/search/search_page.dart
+import 'dart:async'; // Quan trọng: Dùng cho Debounce
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../services/product_service.dart';
@@ -12,7 +13,6 @@ import '../../widgets/user/search/search_sort_tabs.dart';
 import '../../widgets/user/search/search_product_grid.dart';
 import '../../widgets/user/search/add_product_button.dart';
 import '../../widgets/user/search/quick_search_tags.dart';
-import '../user/product_detail_screen.dart';
 
 class SearchPage extends StatefulWidget {
   final String searchQuery;
@@ -26,6 +26,7 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  Timer? _debounce; // Timer để xử lý không gọi API liên tục khi đang gõ
 
   List<Product> _products = [];
   bool _isLoading = true;
@@ -45,31 +46,34 @@ class _SearchPageState extends State<SearchPage> {
   void initState() {
     super.initState();
     _searchController.text = widget.searchQuery;
-    _loadProducts();
+    _loadProducts(isRefresh: true); // Load lần đầu
     _scrollController.addListener(_onScroll);
   }
 
   @override
   void dispose() {
+    _debounce?.cancel(); // Hủy timer khi đóng trang
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
+  // Xử lý cuộn trang để tải thêm (Infinite Scroll)
   void _onScroll() {
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 300) {
-      if (!_isLoadingMore && _hasMore) {
+      if (!_isLoadingMore && _hasMore && !_isLoading) {
         _loadMoreProducts();
       }
     }
   }
 
   Future<void> _loadProducts({bool isRefresh = false}) async {
+    if (!mounted) return;
+
     if (isRefresh) {
       setState(() {
         _isLoading = true;
-        _products.clear();
         _currentPage = 1;
         _hasMore = true;
       });
@@ -79,7 +83,8 @@ class _SearchPageState extends State<SearchPage> {
       final result = await ProductService.getProducts(
         page: _currentPage,
         limit: 20,
-        search: _searchController.text.isNotEmpty ? _searchController.text : null,
+        // Sử dụng giá trị từ controller
+        search: _searchController.text.trim().isNotEmpty ? _searchController.text.trim() : null,
         category: _selectedCategory,
         minPrice: _minPrice,
         maxPrice: _maxPrice,
@@ -89,28 +94,28 @@ class _SearchPageState extends State<SearchPage> {
       );
 
       final List<dynamic> productsJson = result['products'] ?? [];
-      final newProducts = productsJson
+      final List<Product> newProducts = productsJson
           .map((json) => Product.fromJson(json as Map<String, dynamic>))
           .toList();
 
-      setState(() {
-        if (isRefresh) {
-          _products = newProducts;
-        } else {
-          _products.addAll(newProducts);
-        }
-        _hasMore = newProducts.length >= 20;
-        _isLoading = false;
-      });
-    } catch (e) {
-      print('Load products error: $e');
-      setState(() => _isLoading = false);
       if (mounted) {
+        setState(() {
+          if (isRefresh) {
+            _products = newProducts;
+          } else {
+            _products.addAll(newProducts);
+          }
+          // Nếu số lượng lấy về ít hơn limit thì nghĩa là hết dữ liệu
+          _hasMore = newProducts.length >= 20;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('❌ Load products error: $e');
+      if (mounted) {
+        setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Lỗi: $e'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text('Không thể tải sản phẩm: $e'), backgroundColor: Colors.red),
         );
       }
     }
@@ -119,12 +124,24 @@ class _SearchPageState extends State<SearchPage> {
   Future<void> _loadMoreProducts() async {
     setState(() => _isLoadingMore = true);
     _currentPage++;
-    await _loadProducts();
-    setState(() => _isLoadingMore = false);
+    await _loadProducts(isRefresh: false);
+    if (mounted) setState(() => _isLoadingMore = false);
   }
 
+  // CẢI TIẾN: Hàm xử lý tìm kiếm có Debounce
   void _handleSearch(String query) {
-    _loadProducts(isRefresh: true);
+    // Hủy timer cũ nếu người dùng vẫn đang gõ
+    if (_debounce?.isActive ?? false) _debounce!.cancel();
+
+    // Đợi người dùng ngừng gõ 500ms mới bắt đầu search
+    _debounce = Timer(const Duration(milliseconds: 500), () {
+      if (mounted) {
+        setState(() {
+          _searchController.text = query; // Cập nhật từ khóa vào controller
+        });
+        _loadProducts(isRefresh: true);
+      }
+    });
   }
 
   void _handleSortChanged(String sortBy) {
@@ -170,7 +187,7 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    // Build activeFilters map dynamically
+    // Tạo danh sách chip lọc đang hoạt động
     Map<String, VoidCallback> activeFilters = {};
     if (_isOrganic == true) {
       activeFilters['Organic'] = () {
@@ -190,49 +207,69 @@ class _SearchPageState extends State<SearchPage> {
       body: SafeArea(
         child: Column(
           children: [
+            // Header chứa thanh search
             SearchHeader(
-              initialQuery: widget.searchQuery,
+              initialQuery: _searchController.text,
               onSearch: _handleSearch,
               onFilter: _showFilterDialog,
             ),
+            
             Expanded(
-              child: _isLoading
+              child: RefreshIndicator(
+                onRefresh: () => _loadProducts(isRefresh: true),
+                child: _isLoading 
                   ? const Center(child: CircularProgressIndicator())
                   : SingleChildScrollView(
                       controller: _scrollController,
+                      physics: const AlwaysScrollableScrollPhysics(),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          // Thông tin kết quả (Tìm thấy X sản phẩm cho "...")
                           SearchResultInfo(
                             query: _searchController.text,
                             count: _products.length,
                           ),
+                          
                           const SizedBox(height: 12),
-                          if (_isOrganic != null || _selectedBadges.isNotEmpty)
+                          
+                          // Các chip lọc đang chọn
+                          if (activeFilters.isNotEmpty)
                             SearchFilterChipsHorizontal(
                               activeFilters: activeFilters,
                               onClear: _clearFilters,
                             ),
+                          
                           const SizedBox(height: 16),
+                          
+                          // Tabs sắp xếp (Mới nhất, Giá tăng dần...)
                           SearchSortTabs(
                             currentSort: _sortBy,
                             onSortChanged: _handleSortChanged,
                           ),
+                          
                           const SizedBox(height: 16),
+                          
+                          // Lưới hiển thị sản phẩm
                           SearchProductGrid(
                             products: _products,
                             isLoadingMore: _isLoadingMore,
                           ),
+                          
                           const SizedBox(height: 16),
                           const AddProductButton(),
                           const SizedBox(height: 24),
-                          const RelatedProducts(),
+                          
+                          // Sản phẩm liên quan (Sẽ tự update khi search thay đổi)
+                          RelatedProducts(searchQuery: _searchController.text),
+                          
                           const SizedBox(height: 24),
                           const QuickSearchTags(),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 32),
                         ],
                       ),
                     ),
+              ),
             ),
           ],
         ),
@@ -242,7 +279,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 }
 
-// Filter Bottom Sheet (internal component)
+// --- Filter Bottom Sheet giữ nguyên logic của bạn nhưng tối ưu hiển thị ---
 class _FilterBottomSheet extends StatefulWidget {
   final double? minPrice;
   final double? maxPrice;
@@ -273,12 +310,8 @@ class _FilterBottomSheetState extends State<_FilterBottomSheet> {
   @override
   void initState() {
     super.initState();
-    _minPriceController = TextEditingController(
-      text: widget.minPrice?.toStringAsFixed(0) ?? '',
-    );
-    _maxPriceController = TextEditingController(
-      text: widget.maxPrice?.toStringAsFixed(0) ?? '',
-    );
+    _minPriceController = TextEditingController(text: widget.minPrice?.toStringAsFixed(0) ?? '');
+    _maxPriceController = TextEditingController(text: widget.maxPrice?.toStringAsFixed(0) ?? '');
     _isOrganic = widget.isOrganic;
     _selectedBadges = Set.from(widget.selectedBadges);
   }
@@ -292,63 +325,58 @@ class _FilterBottomSheetState extends State<_FilterBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return DraggableScrollableSheet(
-      initialChildSize: 0.6,
-      minChildSize: 0.4,
-      maxChildSize: 0.9,
-      builder: (context, scrollController) => Container(
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Container(
         padding: const EdgeInsets.all(24),
-        child: ListView(
-          controller: scrollController,
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Bộ lọc', style: AppTheme.heading3),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(context),
-                ),
+                Text('Bộ lọc nâng cao', style: AppTheme.heading3),
+                IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
               ],
             ),
+            const Divider(),
             const SizedBox(height: 16),
-            Text('Khoảng giá', style: AppTheme.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
+            Text('Khoảng giá (đ)', style: AppTheme.bodyMedium.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
                   child: TextField(
                     controller: _minPriceController,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Từ',
-                      border: OutlineInputBorder(),
-                      suffixText: 'đ',
-                    ),
+                    decoration: const InputDecoration(hintText: 'Từ', border: OutlineInputBorder()),
                   ),
                 ),
-                const SizedBox(width: 16),
+                const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('-')),
                 Expanded(
                   child: TextField(
                     controller: _maxPriceController,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Đến',
-                      border: OutlineInputBorder(),
-                      suffixText: 'đ',
-                    ),
+                    decoration: const InputDecoration(hintText: 'Đến', border: OutlineInputBorder()),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            CheckboxListTile(
-              title: const Text('Chỉ hiện sản phẩm Organic'),
+            const SizedBox(height: 20),
+            SwitchListTile(
+              title: const Text('Sản phẩm Organic'),
               value: _isOrganic ?? false,
-              onChanged: (value) => setState(() => _isOrganic = value),
+              activeColor: AppTheme.primary,
+              onChanged: (val) => setState(() => _isOrganic = val),
             ),
             const SizedBox(height: 16),
-            Text('Nhãn hiệu', style: AppTheme.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
+            Text('Nhãn hiệu', style: AppTheme.bodyMedium.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               children: _availableBadges.map((badge) {
@@ -357,35 +385,29 @@ class _FilterBottomSheetState extends State<_FilterBottomSheet> {
                   label: Text(badge),
                   selected: isSelected,
                   onSelected: (selected) {
-                    setState(() {
-                      if (selected) {
-                        _selectedBadges.add(badge);
-                      } else {
-                        _selectedBadges.remove(badge);
-                      }
-                    });
+                    setState(() => selected ? _selectedBadges.add(badge) : _selectedBadges.remove(badge));
                   },
                 );
               }).toList(),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 32),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () {
-                  final minPrice = double.tryParse(_minPriceController.text);
-                  final maxPrice = double.tryParse(_maxPriceController.text);
-                  widget.onApply(minPrice, maxPrice, _isOrganic, _selectedBadges);
-                  Navigator.pop(context);
-                },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primary,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
-                child: const Text(
-                  'Áp dụng',
-                  style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-                ),
+                onPressed: () {
+                  widget.onApply(
+                    double.tryParse(_minPriceController.text),
+                    double.tryParse(_maxPriceController.text),
+                    _isOrganic,
+                    _selectedBadges,
+                  );
+                  Navigator.pop(context);
+                },
+                child: const Text('Áp dụng bộ lọc', style: TextStyle(color: Colors.white)),
               ),
             ),
           ],
